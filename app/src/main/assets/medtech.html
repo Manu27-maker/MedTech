@@ -1,0 +1,1036 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MedTech AI - Smart Health Assistant</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --bg-input: #334155;
+            --accent-primary: #3b82f6;
+            --accent-secondary: #06b6d4;
+            --accent-gradient: linear-gradient(135deg, #3b82f6, #06b6d4);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --border: #334155;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bot-msg-bg: #1e293b;
+            --user-msg-bg: #2563eb;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .app-container {
+            max-width: 480px;
+            margin: 0 auto;
+            height: 100vh;
+            background: var(--bg-dark);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+        }
+
+        /* --- Animations --- */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* --- Screens --- */
+        .screen {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            animation: fadeIn 0.3s ease-out;
+            position: relative;
+        }
+        .screen.active { display: flex; }
+
+        /* --- Header & Layout --- */
+        .header {
+            padding: 24px;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        .header h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 22px;
+            font-weight: 700;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .nav-btn {
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 24px;
+            cursor: pointer;
+            padding: 5px;
+        }
+
+        .content-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            position: relative;
+        }
+
+        /* --- Buttons --- */
+        .btn-primary {
+            background: var(--accent-gradient);
+            color: white;
+            border: none;
+            padding: 16px;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            width: 100%;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .fab-add {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: var(--accent-secondary);
+            color: white;
+            border: none;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 15px rgba(6, 182, 212, 0.4);
+            cursor: pointer;
+            z-index: 20;
+            transition: transform 0.2s;
+        }
+        .fab-add:active { transform: scale(0.9); }
+
+        /* --- Components --- */
+        .form-group { margin-bottom: 20px; }
+        .form-label { display: block; margin-bottom: 8px; font-weight: 500; font-size: 14px; color: var(--text-secondary); }
+        .form-input {
+            width: 100%;
+            padding: 14px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: white;
+            font-size: 16px;
+        }
+
+        .member-card {
+            background: var(--bg-card);
+            padding: 20px;
+            border-radius: 16px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid var(--border);
+            cursor: pointer;
+        }
+
+        /* --- Grid Menu --- */
+        .grid-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .menu-item {
+            background: var(--bg-card);
+            padding: 20px;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            text-align: center;
+            cursor: pointer;
+            height: 140px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+        }
+        .menu-icon { font-size: 32px; }
+
+        /* --- List Items --- */
+        .list-item {
+            background: var(--bg-card);
+            padding: 16px;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border-left: 4px solid var(--accent-secondary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .list-item.custom { border-left-color: var(--accent-primary); }
+
+        /* Delete button inside list items */
+        .delete-btn {
+            background: none;
+            border: none;
+            color: var(--danger);
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px 8px;
+            flex-shrink: 0;
+        }
+
+        /* --- Chat --- */
+        .chat-area { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .message { max-width: 80%; padding: 12px 16px; border-radius: 16px; font-size: 15px; line-height: 1.5; }
+        .msg-bot { background: var(--bot-msg-bg); align-self: flex-start; border-bottom-left-radius: 4px; color: var(--text-secondary); border: 1px solid var(--border); }
+        .msg-user { background: var(--user-msg-bg); align-self: flex-end; border-bottom-right-radius: 4px; color: white; }
+
+        .chat-input-area { padding: 15px; background: var(--bg-card); border-top: 1px solid var(--border); display: flex; gap: 10px; }
+        .chat-input { flex: 1; background: var(--bg-dark); border: 1px solid var(--border); padding: 12px; border-radius: 25px; color: white; }
+        .send-btn { background: var(--accent-primary); color: white; border: none; width: 45px; height: 45px; border-radius: 50%; cursor: pointer; }
+
+        /* --- Splash --- */
+        #splash { justify-content: center; align-items: center; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); text-align: center; }
+        .loading-bar-container { width: 200px; height: 4px; background: var(--bg-input); border-radius: 2px; margin-top: 30px; overflow: hidden; }
+        .loading-bar { height: 100%; background: var(--accent-secondary); width: 0%; transition: width 2.5s ease-in-out; }
+
+        /* --- Disclaimer Modal --- */
+        .disclaimer-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+        }
+        .disclaimer-box {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            padding: 24px;
+            border-radius: 16px;
+            max-width: 340px;
+            text-align: center;
+            border: 1px solid var(--border);
+        }
+        .disclaimer-box h2 { margin-bottom: 12px; font-size: 18px; }
+        .disclaimer-box p { font-size: 14px; line-height: 1.5; margin-bottom: 12px; color: var(--text-secondary); }
+
+    </style>
+</head>
+<body>
+
+<!-- MEDICAL DISCLAIMER MODAL -->
+<div id="disclaimerModal" class="disclaimer-overlay">
+    <div class="disclaimer-box">
+        <h2>⚠️ Medical Disclaimer</h2>
+        <p>
+            MedTech provides general health information and symptom guidance only.
+            It is <strong>not a substitute for professional medical advice, diagnosis, or treatment</strong>.
+            Always consult a qualified doctor for medical concerns.
+        </p>
+        <p>
+            In case of an emergency, use the <strong>Emergency Call (108)</strong> feature immediately.
+        </p>
+        <button class="btn-primary" id="disclaimerAcceptBtn">I Understand</button>
+    </div>
+</div>
+
+<div class="app-container">
+
+    <div class="screen active" id="splash">
+        <h1 style="font-size: 36px; font-weight: 700; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">MedTech AI</h1>
+        <p style="color: var(--text-secondary);">Your Family Health Assistant</p>
+        <div class="loading-bar-container"><div class="loading-bar" id="progressBar"></div></div>
+    </div>
+
+    <div class="screen" id="dashboard">
+        <div class="header">
+            <h1>My Family</h1>
+            <button class="nav-btn" onclick="openSettings()">⚙️</button>
+        </div>
+        <div class="content-scroll" id="membersList"></div>
+        <button class="fab-add" onclick="showScreen('add-member')">+</button>
+    </div>
+
+    <!-- SETTINGS SCREEN -->
+    <div class="screen" id="settings">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1>Settings</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <div class="form-group">
+                <label class="form-label">Emergency Number</label>
+                <input type="tel" class="form-input" id="emNumber" placeholder="e.g. 108">
+                <p style="font-size:12px; color:var(--text-secondary); margin-top:8px;">
+                    This number is called from the Emergency screen. Default is 108 (India). Change it if you're in a different region or prefer a different contact.
+                </p>
+            </div>
+            <button class="btn-primary" onclick="saveEmergencyNumber()">Save</button>
+        </div>
+    </div>
+
+    <div class="screen" id="add-member">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1>Add Profile</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <form onsubmit="addMember(event)">
+                <div class="form-group">
+                    <label class="form-label">Name</label>
+                    <input type="text" class="form-input" id="mName" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Age</label>
+                    <input type="number" class="form-input" id="mAge" required min="0" max="120">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Relation</label>
+                    <input type="text" class="form-input" id="mRelation" required placeholder="e.g. Father">
+                </div>
+                <button type="submit" class="btn-primary">Save Profile</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="screen" id="member-hub">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1 id="hubTitle">Member</h1>
+            <button class="nav-btn" style="color: var(--danger); font-size: 20px;" onclick="deleteMember()">🗑️</button>
+        </div>
+        <div class="content-scroll">
+            <div class="grid-menu">
+                <div class="menu-item" onclick="startAIChat()">
+                    <div class="menu-icon">🩺</div>
+                    <div class="menu-label">Symptom Checker</div>
+                </div>
+                <div class="menu-item" onclick="showVaccination()">
+                    <div class="menu-icon">💉</div>
+                    <div class="menu-label">Vaccinations</div>
+                </div>
+                <div class="menu-item" onclick="showCheckups()">
+                    <div class="menu-icon">📋</div>
+                    <div class="menu-label">Check-ups</div>
+                </div>
+                <div class="menu-item" onclick="updateEmergencyScreen(); showScreen('emergency')" style="border-color: var(--danger);">
+                    <div class="menu-icon" style="font-size: 28px;">🚨</div>
+                    <div class="menu-label" style="color: var(--danger);">Emergency</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="screen" id="ai-chat">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('member-hub')">←</button>
+            <h1>Symptom Checker</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="chat-area" id="chatHistory"></div>
+        <div class="chat-input-area">
+            <input type="text" class="chat-input" id="userMsg" placeholder="Describe symptoms..." onkeypress="handleEnter(event)">
+            <button class="send-btn" onclick="sendMessage()">➤</button>
+        </div>
+    </div>
+
+    <!-- CHECKUP LIST VIEW -->
+    <div class="screen" id="list-view">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('member-hub')">←</button>
+            <h1 id="listTitle">Schedule</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll" id="listContent"></div>
+        <button id="addReminderBtn" class="fab-add" style="display:none;" onclick="showAddReminderForm()">+</button>
+    </div>
+
+    <!-- ADD CHECKUP REMINDER -->
+    <div class="screen" id="add-reminder">
+        <div class="header">
+            <button class="nav-btn" onclick="showCheckups()">←</button>
+            <h1>New Reminder</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <div class="form-group">
+                <label class="form-label">Reminder Title</label>
+                <input type="text" class="form-input" id="rTitle" placeholder="e.g. Blood Sugar Check">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Frequency</label>
+                <input type="text" class="form-input" id="rFreq" placeholder="e.g. Monthly, Weekly">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Notify me in (minutes from now) — optional</label>
+                <input type="number" class="form-input" id="rNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour">
+            </div>
+            <button class="btn-primary" onclick="saveCustomReminder()">Add Reminder</button>
+        </div>
+    </div>
+
+    <!-- VACCINATION LIST VIEW -->
+    <div class="screen" id="vax-view">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('member-hub')">←</button>
+            <h1>Vaccinations</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll" id="vaxContent"></div>
+        <button class="fab-add" onclick="showAddVaxForm()">+</button>
+    </div>
+
+    <!-- ADD VACCINATION REMINDER -->
+    <div class="screen" id="add-vax">
+        <div class="header">
+            <button class="nav-btn" onclick="showVaccination()">←</button>
+            <h1>New Vaccination</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <div class="form-group">
+                <label class="form-label">Vaccine Name</label>
+                <input type="text" class="form-input" id="vTitle" placeholder="e.g. Hepatitis B Booster">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Status / Due Date</label>
+                <input type="text" class="form-input" id="vStatus" placeholder="e.g. Due in March, Completed">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Notify me in (minutes from now) — optional</label>
+                <input type="number" class="form-input" id="vNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour">
+            </div>
+            <button class="btn-primary" onclick="saveCustomVax()">Add Vaccination</button>
+        </div>
+    </div>
+
+    <!-- EMERGENCY SCREEN -->
+    <div class="screen" id="emergency">
+        <div class="header" style="background: var(--danger);">
+            <button class="nav-btn" style="color: white;" onclick="showScreen('member-hub')">←</button>
+            <h1 style="color: white; -webkit-text-fill-color: white;">EMERGENCY</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll" style="text-align: center; padding-top: 40px;">
+            <div style="font-size: 60px;">🚑</div>
+            <h2 style="margin: 20px 0;">Immediate Help</h2>
+            <button id="emergencyCallBtn" onclick="callEmergency()" style="background: var(--danger); color: white; padding: 15px 40px; border-radius: 30px; border: none; font-size: 20px; font-weight: bold; display: inline-block; cursor: pointer;">Call 108</button>
+            <p style="margin-top: 30px; color: var(--text-secondary);">Only use for critical emergencies.</p>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- State ---
+    let members = JSON.parse(localStorage.getItem('medtech_members')) || [];
+    let currentMemberIndex = -1;
+    let currentListMode = 'checkup'; // 'checkup' or 'vax'
+
+    // --- DISCLAIMER ---
+    function checkDisclaimer() {
+        if (!localStorage.getItem('disclaimerAccepted')) {
+            document.getElementById('disclaimerModal').style.display = 'flex';
+        }
+    }
+    document.getElementById('disclaimerAcceptBtn').addEventListener('click', () => {
+        localStorage.setItem('disclaimerAccepted', 'true');
+        document.getElementById('disclaimerModal').style.display = 'none';
+    });
+
+    // --- NOTIFICATIONS (via native AndroidBridge — WorkManager backed) ---
+    // ✅ FIX: Removed browser Notification API + setTimeout.
+    // These now call the Kotlin bridge so reminders survive app close.
+    function isBridgeAvailable() {
+        return typeof AndroidBridge !== 'undefined';
+    }
+
+    function sendInstantNotification(title, body) {
+        if (isBridgeAvailable()) {
+            AndroidBridge.showNotification(title, body);
+        } else {
+            console.warn('AndroidBridge not available (running outside app). Would show:', title, body);
+        }
+    }
+
+    function scheduleNotification(title, body, delayMinutes) {
+        if (!delayMinutes || delayMinutes <= 0) return;
+        if (isBridgeAvailable()) {
+            AndroidBridge.scheduleNotification(title, body, delayMinutes);
+        } else {
+            console.warn('AndroidBridge not available (running outside app). Would schedule:', title, body, delayMinutes);
+        }
+    }
+
+    // --- EMERGENCY NUMBER (configurable, defaults to 108) ---
+    function getEmergencyNumber() {
+        return localStorage.getItem('emergency_number') || '108';
+    }
+
+    function openSettings() {
+        document.getElementById('emNumber').value = getEmergencyNumber();
+        showScreen('settings');
+    }
+
+    function saveEmergencyNumber() {
+        const num = document.getElementById('emNumber').value.trim();
+        if (!num) return alert("Please enter a valid number");
+        localStorage.setItem('emergency_number', num);
+        alert("Emergency number updated!");
+        showScreen('dashboard');
+    }
+
+    function updateEmergencyScreen() {
+        const num = getEmergencyNumber();
+        document.getElementById('emergencyCallBtn').innerText = 'Call ' + num;
+    }
+
+    // --- EMERGENCY CALL ---
+    function callEmergency() {
+        const number = getEmergencyNumber();
+        try {
+            window.location.href = 'tel:' + number;
+        } catch(e) {
+            try {
+                window.open('tel:' + number, '_system');
+            } catch(e2) {
+                alert('Please call ' + number + ' for emergency assistance.');
+            }
+        }
+    }
+
+    // --- Init ---
+    window.onload = () => {
+        checkDisclaimer();
+        document.getElementById('progressBar').style.width = "100%";
+        setTimeout(() => {
+            if(members.length > 0) renderDashboard();
+            showScreen('dashboard');
+        }, 2000);
+    };
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function saveMembers() {
+        localStorage.setItem('medtech_members', JSON.stringify(members));
+    }
+
+    // --- Dashboard Logic ---
+    function renderDashboard() {
+        const list = document.getElementById('membersList');
+        list.innerHTML = "";
+
+        if (members.length === 0) {
+            list.innerHTML = `<div style="text-align:center; margin-top:50px; opacity:0.5;"><p>No members yet.</p></div>`;
+            return;
+        }
+
+        members.forEach((m, idx) => {
+            list.innerHTML += `
+                <div class="member-card" onclick="openMember(${idx})">
+                    <div>
+                        <h3 style="color:white; margin-bottom: 4px;">${m.name}</h3>
+                        <span style="font-size: 13px; color: var(--text-secondary);">${m.relation}</span>
+                    </div>
+                    <span style="font-size: 18px; font-weight: 700; color: var(--accent-secondary);">${m.age}y</span>
+                </div>
+            `;
+        });
+    }
+
+    // ✅ FIX: basic input validation (name not empty, age in sane range)
+    function addMember(e) {
+        e.preventDefault();
+
+        const name = document.getElementById('mName').value.trim();
+        const ageVal = document.getElementById('mAge').value;
+        const age = parseInt(ageVal);
+        const relation = document.getElementById('mRelation').value.trim();
+
+        if (!name) return alert("Please enter a name.");
+        if (isNaN(age) || age < 0 || age > 120) return alert("Please enter a valid age (0–120).");
+        if (!relation) return alert("Please enter a relation.");
+
+        const newMember = {
+            name: name,
+            age: age,
+            relation: relation,
+            customReminders: [],
+            customVaccinations: []
+        };
+        members.push(newMember);
+        saveMembers();
+        document.getElementById('mName').value = "";
+        document.getElementById('mAge').value = "";
+        document.getElementById('mRelation').value = "";
+        renderDashboard();
+        showScreen('dashboard');
+    }
+
+    function openMember(idx) {
+        currentMemberIndex = idx;
+        document.getElementById('hubTitle').innerText = members[idx].name;
+        showScreen('member-hub');
+    }
+
+    function deleteMember() {
+        if(confirm("Are you sure you want to delete this profile?")) {
+            members.splice(currentMemberIndex, 1);
+            saveMembers();
+            renderDashboard();
+            showScreen('dashboard');
+        }
+    }
+
+    // --- CHECKUPS ---
+    function showCheckups() {
+        currentListMode = 'checkup';
+        const m = members[currentMemberIndex];
+        const age = parseInt(m.age);
+        document.getElementById('listTitle').innerText = "Health Checkups";
+        document.getElementById('addReminderBtn').style.display = 'flex';
+
+        const list = document.getElementById('listContent');
+        list.innerHTML = "";
+
+        if(m.customReminders && m.customReminders.length > 0) {
+            list.innerHTML += `<h4 style="margin:10px 0; color:var(--accent-primary);">My Reminders</h4>`;
+            m.customReminders.forEach((r, idx) => {
+                list.innerHTML += `
+                    <div class="list-item custom">
+                        <div>
+                            <h4 style="color:white; margin-bottom:4px;">${r.title}</h4>
+                            <span style="font-size:13px; color:var(--text-secondary);">${r.freq}</span>
+                        </div>
+                        <button class="delete-btn" onclick="deleteCustomReminder(${idx})">🗑️</button>
+                    </div>
+                `;
+            });
+        }
+
+        list.innerHTML += `<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>`;
+
+        let autoChecks = [];
+        if(age < 12) autoChecks = [{t:"Growth Check", f:"6 Months"}, {t:"Dental", f:"Yearly"}];
+        else if(age < 40) autoChecks = [{t:"Full Physical", f:"2 Years"}, {t:"Eye Exam", f:"2 Years"}];
+        else autoChecks = [{t:"Blood Pressure", f:"Monthly"}, {t:"Diabetes Screen", f:"Yearly"}, {t:"Heart Check", f:"Yearly"}];
+
+        autoChecks.forEach(c => {
+            list.innerHTML += `
+                <div class="list-item">
+                    <div>
+                        <h4 style="color:white; margin-bottom:4px;">${c.t}</h4>
+                        <span style="font-size:13px; color:var(--text-secondary);">${c.f}</span>
+                    </div>
+                </div>
+            `;
+        });
+
+        showScreen('list-view');
+    }
+
+    function showAddReminderForm() {
+        document.getElementById('rTitle').value = "";
+        document.getElementById('rFreq').value = "";
+        document.getElementById('rNotifyMins').value = "";
+        showScreen('add-reminder');
+    }
+
+    function saveCustomReminder() {
+        const title = document.getElementById('rTitle').value.trim();
+        const freq = document.getElementById('rFreq').value.trim();
+        const mins = parseInt(document.getElementById('rNotifyMins').value);
+
+        if(!title) return alert("Please enter a title");
+
+        if(!members[currentMemberIndex].customReminders) {
+            members[currentMemberIndex].customReminders = [];
+        }
+
+        members[currentMemberIndex].customReminders.push({ title, freq });
+        saveMembers();
+
+        if(mins > 0) {
+            scheduleNotification(
+                '🩺 Health Reminder',
+                title + ' — ' + (freq || 'Check-up due'),
+                mins
+            );
+            alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
+        }
+
+        showCheckups();
+    }
+
+    function deleteCustomReminder(idx) {
+        if(confirm("Delete this reminder?")) {
+            members[currentMemberIndex].customReminders.splice(idx, 1);
+            saveMembers();
+            showCheckups();
+        }
+    }
+
+    // --- VACCINATIONS ---
+    function showVaccination() {
+        currentListMode = 'vax';
+        const m = members[currentMemberIndex];
+        const age = parseInt(m.age);
+
+        const list = document.getElementById('vaxContent');
+        list.innerHTML = "";
+
+        if(m.customVaccinations && m.customVaccinations.length > 0) {
+            list.innerHTML += `<h4 style="margin:10px 0; color:var(--accent-primary);">My Vaccinations</h4>`;
+            m.customVaccinations.forEach((v, idx) => {
+                list.innerHTML += `
+                    <div class="list-item custom">
+                        <div>
+                            <h4 style="color:white; margin-bottom:4px;">${v.title}</h4>
+                            <span style="font-size:13px; color:var(--text-secondary);">${v.status}</span>
+                        </div>
+                        <button class="delete-btn" onclick="deleteCustomVax(${idx})">🗑️</button>
+                    </div>
+                `;
+            });
+        }
+
+        list.innerHTML += `<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>`;
+
+        let vax = [];
+        if(age < 18) vax = [{t:"Flu Shot", s:"Yearly"}, {t:"Tetanus", s:"Due"}];
+        else vax = [{t:"COVID Booster", s:"Check Status"}, {t:"Flu Shot", s:"Yearly"}];
+
+        vax.forEach(v => {
+            list.innerHTML += `
+                <div class="list-item">
+                    <div>
+                        <h4 style="color:white; margin-bottom:4px;">${v.t}</h4>
+                        <span style="font-size:12px; background:rgba(255,255,255,0.1); padding:4px 8px; border-radius:4px; color:var(--text-secondary);">${v.s}</span>
+                    </div>
+                </div>
+            `;
+        });
+
+        showScreen('vax-view');
+    }
+
+    function showAddVaxForm() {
+        document.getElementById('vTitle').value = "";
+        document.getElementById('vStatus').value = "";
+        document.getElementById('vNotifyMins').value = "";
+        showScreen('add-vax');
+    }
+
+    function saveCustomVax() {
+        const title = document.getElementById('vTitle').value.trim();
+        const status = document.getElementById('vStatus').value.trim();
+        const mins = parseInt(document.getElementById('vNotifyMins').value);
+
+        if(!title) return alert("Please enter a vaccine name");
+
+        if(!members[currentMemberIndex].customVaccinations) {
+            members[currentMemberIndex].customVaccinations = [];
+        }
+
+        members[currentMemberIndex].customVaccinations.push({ title, status });
+        saveMembers();
+
+        if(mins > 0) {
+            scheduleNotification(
+                '💉 Vaccination Reminder',
+                title + ' — ' + (status || 'Due'),
+                mins
+            );
+            alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
+        }
+
+        showVaccination();
+    }
+
+    function deleteCustomVax(idx) {
+        if(confirm("Delete this vaccination record?")) {
+            members[currentMemberIndex].customVaccinations.splice(idx, 1);
+            saveMembers();
+            showVaccination();
+        }
+    }
+
+    // --- Symptom Checker Chat ---
+    function startAIChat() {
+        const m = members[currentMemberIndex];
+        const chat = document.getElementById('chatHistory');
+        chat.innerHTML = `<div class="message msg-bot">Hi! I am ready to discuss health concerns for <strong>${m.name}</strong>. Remember, this is general guidance only — not a medical diagnosis.</div>`;
+        showScreen('ai-chat');
+    }
+
+    function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
+
+    function sendMessage() {
+        const input = document.getElementById('userMsg');
+        const txt = input.value.trim().toLowerCase();
+        if(!txt) return;
+
+        const chat = document.getElementById('chatHistory');
+        chat.innerHTML += `<div class="message msg-user">${input.value}</div>`;
+        input.value = "";
+        chat.scrollTop = chat.scrollHeight;
+
+        setTimeout(() => {
+            let reply = "I recommend monitoring this symptom. If it persists or worsens, please consult a doctor for proper evaluation.";
+
+            const symptoms = {
+                fever: txt.includes('fever') || txt.includes('temperature'),
+                headache: txt.includes('headache') || txt.includes('head pain') || txt.includes('migraine'),
+                cough: txt.includes('cough'),
+                coldFlu: txt.includes('cold') || txt.includes('runny nose') || txt.includes('sneezing'),
+                soreThroat: txt.includes('sore throat') || txt.includes('throat pain'),
+                stomach: txt.includes('stomach') || txt.includes('abdominal'),
+                nausea: txt.includes('vomit') || txt.includes('nausea'),
+                diarrhea: txt.includes('diarrhea') || txt.includes('loose motion'),
+                bodyPain: txt.includes('body pain') || txt.includes('body ache') || txt.includes('muscle pain'),
+                weakness: txt.includes('weakness') || txt.includes('fatigue') || txt.includes('tired'),
+                dizziness: txt.includes('dizzy') || txt.includes('dizziness'),
+                chestPain: txt.includes('chest pain'),
+                breathingProblem: txt.includes('shortness of breath') || txt.includes('breathing problem') || txt.includes('breathless')
+            };
+
+            const symptomCount = Object.values(symptoms).filter(Boolean).length;
+
+            if(symptomCount >= 2) {
+                let detectedSymptoms = [];
+                if(symptoms.fever) detectedSymptoms.push('fever');
+                if(symptoms.headache) detectedSymptoms.push('headache');
+                if(symptoms.cough) detectedSymptoms.push('cough');
+                if(symptoms.coldFlu) detectedSymptoms.push('cold/runny nose');
+                if(symptoms.soreThroat) detectedSymptoms.push('sore throat');
+                if(symptoms.stomach) detectedSymptoms.push('stomach pain');
+                if(symptoms.nausea) detectedSymptoms.push('nausea/vomiting');
+                if(symptoms.diarrhea) detectedSymptoms.push('diarrhea');
+                if(symptoms.bodyPain) detectedSymptoms.push('body pain');
+                if(symptoms.weakness) detectedSymptoms.push('weakness');
+                if(symptoms.dizziness) detectedSymptoms.push('dizziness');
+                if(symptoms.chestPain) detectedSymptoms.push('chest pain');
+                if(symptoms.breathingProblem) detectedSymptoms.push('breathing difficulty');
+
+                if(symptoms.fever && symptoms.headache && symptoms.bodyPain) {
+                    reply = `You're experiencing ${detectedSymptoms.join(', ')}. This combination suggests a <strong>viral infection like flu or dengue</strong>. Rest well, stay hydrated, take paracetamol for fever. Monitor for: high fever >103°F, severe weakness, or bleeding signs. If these occur, visit a doctor immediately.`;
+                }
+                else if(symptoms.fever && symptoms.cough && symptoms.soreThroat) {
+                    reply = `You have ${detectedSymptoms.join(', ')}. This indicates a <strong>respiratory infection (cold/flu)</strong>. Rest, drink warm fluids, gargle with saltwater, use steam inhalation. If fever persists beyond 3 days or breathing becomes difficult, consult a doctor.`;
+                }
+                else if(symptoms.stomach && symptoms.nausea && symptoms.diarrhea) {
+                    reply = `You're experiencing ${detectedSymptoms.join(', ')}. This suggests <strong>gastroenteritis (stomach infection)</strong>. Stay hydrated with ORS, eat bland foods (rice, banana), avoid dairy and spicy food. If symptoms persist beyond 2 days or you see blood, seek medical care immediately.`;
+                }
+                else if(symptoms.headache && symptoms.nausea && symptoms.dizziness) {
+                    reply = `You have ${detectedSymptoms.join(', ')}. This could be <strong>migraine or inner ear problem</strong>. Rest in a dark room, stay hydrated, avoid screens. If accompanied by vision changes or severe vomiting, visit a doctor urgently.`;
+                }
+                else if(symptoms.chestPain && symptoms.breathingProblem) {
+                    reply = `⚠️ URGENT: You have ${detectedSymptoms.join(', ')}. This could indicate a <strong>heart or lung emergency</strong>. Please call emergency services (108) immediately or go to the nearest hospital ER. Do not delay!`;
+                }
+                else if(symptoms.fever && symptoms.soreThroat && symptoms.bodyPain) {
+                    reply = `You're experiencing ${detectedSymptoms.join(', ')}. This suggests <strong>viral pharyngitis or tonsillitis</strong>. Gargle with warm saltwater, rest, stay hydrated, take paracetamol. If white patches appear on throat or swallowing becomes very difficult, see a doctor.`;
+                }
+                else if(symptoms.dizziness && symptoms.weakness && symptoms.nausea) {
+                    reply = `You have ${detectedSymptoms.join(', ')}. This could indicate <strong>dehydration, low blood pressure, or low blood sugar</strong>. Drink water/ORS slowly, eat something light (banana, biscuits), rest lying down. If symptoms worsen or you feel faint, seek medical help.`;
+                }
+                else if(symptoms.cough && symptoms.breathingProblem) {
+                    reply = `You're experiencing ${detectedSymptoms.join(', ')}. This could be <strong>asthma, bronchitis, or severe respiratory infection</strong>. Sit upright, use inhaler if prescribed. If breathing worsens, lips turn blue, or you can't speak full sentences, call emergency services (108) immediately!`;
+                }
+                else {
+                    reply = `I see you're experiencing multiple symptoms: ${detectedSymptoms.join(', ')}. This combination requires attention. <strong>General advice:</strong> Rest well, stay hydrated, monitor your temperature. If symptoms worsen, persist beyond 2-3 days, or you feel very unwell, please consult a doctor for proper diagnosis and treatment.`;
+                }
+            }
+
+            else {
+
+            if(txt.includes('hi') || txt.includes('hello') || txt.includes('hey')) {
+                reply = "Hello! I'm MedTech, your health companion. I'm here to help you understand symptoms and provide guidance. How can I assist you today?";
+            }
+            else if(txt.includes('thank') || txt.includes('thanks') || txt.includes('thx')) {
+                reply = "You're welcome! I'm happy to help. Remember, I'm here anytime you need health guidance. Stay healthy and take care! 😊";
+            }
+            else if(txt.includes('why') || txt.includes('reason') || txt.includes('cause') || txt.includes('what causes')) {
+                if(txt.includes('headache')) {
+                    reply = "Headaches can be caused by: Dehydration (most common), stress and tension, lack of sleep, eye strain from screens, skipping meals (low blood sugar), caffeine withdrawal, poor posture, sinus congestion, or hormonal changes. Rarely, it could indicate serious conditions like high blood pressure or neurological issues.";
+                }
+                else if(txt.includes('fever')) {
+                    reply = "Fever is caused by: Viral infections (cold, flu), bacterial infections, inflammatory conditions, heat exhaustion, certain medications, or vaccinations. Fever is your body's defense mechanism to fight infections by raising temperature to kill pathogens.";
+                }
+                else if(txt.includes('stomach') || txt.includes('abdominal')) {
+                    reply = "Stomach pain can be caused by: Indigestion, gas and bloating, food poisoning, gastritis, acid reflux, constipation, menstrual cramps, stress/anxiety, ulcers, or infections. Location and type of pain help determine the cause.";
+                }
+                else if(txt.includes('cough')) {
+                    reply = "Cough is caused by: Viral infections (common cold, flu), allergies, asthma, acid reflux (GERD), post-nasal drip, smoking, air pollution, or respiratory infections like bronchitis. Persistent cough may indicate chronic conditions.";
+                }
+                else if(txt.includes('back pain')) {
+                    reply = "Back pain is caused by: Poor posture, muscle strain from lifting, prolonged sitting, weak core muscles, degenerative disc disease, herniated disc, arthritis, or sleeping on poor mattress. Most back pain is mechanical and improves with rest.";
+                }
+                else if(txt.includes('dizziness') || txt.includes('dizzy')) {
+                    reply = "Dizziness is caused by: Dehydration, low blood pressure, low blood sugar, inner ear problems (vertigo), anemia, anxiety, medications, sudden position changes, or heart conditions. It's important to identify the pattern.";
+                }
+                else if(txt.includes('weakness') || txt.includes('fatigue')) {
+                    reply = "Weakness/fatigue is caused by: Anemia (iron deficiency), vitamin D or B12 deficiency, dehydration, poor sleep quality, thyroid problems, diabetes, depression, chronic stress, or infections. Diet and lifestyle play major roles.";
+                }
+                else if(txt.includes('nausea') || txt.includes('vomit')) {
+                    reply = "Nausea/vomiting is caused by: Food poisoning, viral gastroenteritis (stomach flu), motion sickness, pregnancy (morning sickness), medications, migraines, acid reflux, or anxiety. It's the body's way of protecting itself.";
+                }
+                else if(txt.includes('rash') || txt.includes('itching')) {
+                    reply = "Skin rash/itching is caused by: Allergic reactions, contact with irritants (soaps, detergents), eczema, fungal infections, heat rash, insect bites, dry skin, stress, or viral infections. Identifying triggers helps prevention.";
+                }
+                else if(txt.includes('insomnia') || txt.includes('sleep')) {
+                    reply = "Insomnia is caused by: Stress and anxiety, irregular sleep schedule, too much screen time before bed, caffeine/alcohol consumption, uncomfortable sleep environment, medications, or underlying conditions like depression or sleep apnea.";
+                }
+                else if(txt.includes('chest pain')) {
+                    reply = "Chest pain can be caused by: Heart issues (angina, heart attack - URGENT), acid reflux, muscle strain, anxiety/panic attacks, costochondritis (rib inflammation), or lung problems. Chest pain always requires careful evaluation!";
+                }
+                else if(txt.includes('joint pain')) {
+                    reply = "Joint pain is caused by: Arthritis (osteoarthritis or rheumatoid), overuse or injury, gout (uric acid buildup), infections, autoimmune conditions, or wear and tear with aging. Inflammation is often the common factor.";
+                }
+                else if(txt.includes('acidity') || txt.includes('heartburn')) {
+                    reply = "Acidity/heartburn is caused by: Spicy or oily foods, overeating, lying down after meals, caffeine, alcohol, smoking, stress, obesity, or hiatal hernia. Stomach acid flows back into the esophagus causing burning sensation.";
+                }
+                else if(txt.includes('constipation')) {
+                    reply = "Constipation is caused by: Low fiber diet, insufficient water intake, lack of physical activity, ignoring urge to go, certain medications, stress, or conditions like IBS. Regular habits and diet are key to prevention.";
+                }
+                else if(txt.includes('diarrhea')) {
+                    reply = "Diarrhea is caused by: Viral or bacterial infections, food poisoning, food intolerances (lactose, gluten), medications (antibiotics), stress, or conditions like IBS or Crohn's disease. It's the body's way of eliminating irritants.";
+                }
+                else {
+                    reply = "To explain the cause, I need to know which symptom you're asking about. For example, you can ask: 'Why do I get headaches?' or 'What causes fever?' or 'Reason for stomach pain?' I can explain causes for most common symptoms!";
+                }
+            }
+            else if(txt.includes('fever') || txt.includes('temperature')) {
+                reply = "For fever: Rest and stay hydrated with water and electrolyte drinks. Take paracetamol if needed. If temperature exceeds 102°F (39°C) for more than 2 days, shows signs of dehydration, or is accompanied by severe headache/stiff neck, please visit a doctor immediately.";
+            }
+            else if(txt.includes('migraine')) {
+                reply = "Migraines can be debilitating. Rest in a dark, quiet room. Apply a cold compress to your forehead. Avoid screens and bright lights. If you experience vision changes, numbness, or difficulty speaking, seek immediate medical attention.";
+            }
+            else if(txt.includes('headache') || txt.includes('head pain')) {
+                reply = "Headaches are often caused by dehydration, stress, eye strain, or lack of sleep. Try drinking 2 glasses of water, resting in a dim room for 30 minutes, and applying a cool compress. If you experience sudden severe headache, vision problems, or neck stiffness, go to a hospital immediately.";
+            }
+            else if(txt.includes('vomit') || txt.includes('nausea')) {
+                reply = "For nausea and vomiting: Sip clear fluids slowly (water, electrolyte solution). Avoid solid foods initially. Try ginger tea or peppermint. If vomiting persists for 24+ hours, shows blood, or you can't keep fluids down, seek medical care to prevent dehydration.";
+            }
+            else if(txt.includes('diarrhea') || txt.includes('loose motion')) {
+                reply = "For diarrhea: Stay hydrated with ORS (oral rehydration solution) or coconut water. Eat bland foods like rice, bananas, toast. Avoid dairy and spicy foods. If diarrhea lasts more than 3 days, contains blood, or causes severe dehydration, consult a doctor.";
+            }
+            else if(txt.includes('constipation')) {
+                reply = "For constipation: Increase fiber intake (fruits, vegetables, whole grains), drink 8-10 glasses of water daily, and exercise regularly. Warm water in the morning can help. If no bowel movement for more than 3 days or you experience severe pain, see a doctor.";
+            }
+            else if(txt.includes('stomach') || txt.includes('abdominal')) {
+                reply = "Stomach discomfort can have many causes. Avoid spicy and oily foods. Try ginger tea or plain toast. Rest after meals. If pain is sharp (especially right lower side), persistent, accompanied by fever, vomiting blood, or black stools, go to a hospital immediately.";
+            }
+            else if(txt.includes('acidity') || txt.includes('heartburn') || txt.includes('acid reflux')) {
+                reply = "For acidity: Avoid spicy, oily, and citrus foods. Don't lie down immediately after eating. Try cold milk or antacids. Eat smaller meals. If heartburn occurs frequently (more than twice a week), consult a doctor as it may indicate GERD.";
+            }
+            else if(txt.includes('cold') || txt.includes('runny nose') || txt.includes('sneezing')) {
+                reply = "For common cold: Rest well, drink warm fluids (herbal tea, soup), use steam inhalation, and maintain good hygiene. It typically resolves in 7-10 days. If symptoms persist beyond 10 days or worsen with high fever and difficulty breathing, consult a doctor.";
+            }
+            else if(txt.includes('cough')) {
+                reply = "For cough: Stay hydrated, try honey with warm water (not for infants under 1 year), use steam inhalation, and warm saltwater gargles. Avoid cold drinks and ice cream. If cough persists beyond 3 weeks, produces blood, or causes breathing difficulty, see a doctor immediately.";
+            }
+            else if(txt.includes('sore throat') || txt.includes('throat pain')) {
+                reply = "For sore throat: Gargle with warm saltwater 3-4 times daily, drink warm liquids (herbal tea with honey), avoid cold items and smoking. Rest your voice. If difficulty swallowing, fever above 101°F, or white patches appear, consult a doctor.";
+            }
+            else if(txt.includes('shortness of breath') || txt.includes('breathing problem') || txt.includes('breathless')) {
+                reply = "Breathing difficulty is serious! Sit upright, try to stay calm, and breathe slowly. Open windows for fresh air. If you have chest pain, blue lips/fingernails, severe wheezing, or cannot speak in full sentences, call emergency services (108) immediately!";
+            }
+            else if(txt.includes('asthma')) {
+                reply = "For asthma symptoms: Use your inhaler as prescribed. Sit upright, breathe slowly. Avoid triggers (dust, smoke, allergens). If symptoms don't improve with inhaler, lips turn blue, or you struggle to speak, seek emergency medical care immediately.";
+            }
+            else if(txt.includes('chest pain')) {
+                reply = "Chest pain requires immediate attention! If it's crushing/squeezing pain, radiates to arm/jaw, comes with sweating, nausea, or shortness of breath, call emergency services (108) NOW. This could be a heart attack. Don't delay!";
+            }
+            else if(txt.includes('back pain') || txt.includes('backache')) {
+                reply = "For back pain: Apply warm compress for 15-20 minutes. Do gentle stretches. Maintain good posture. Avoid heavy lifting. Sleep on a firm mattress. If pain radiates down legs, causes numbness, or follows an injury, consult a doctor.";
+            }
+            else if(txt.includes('joint pain') || txt.includes('arthritis')) {
+                reply = "For joint pain: Apply warm or cold compress (whichever feels better). Rest the joint but do gentle movements. Maintain healthy weight. If joints are swollen, red, warm to touch, or cause severe limitation, see a doctor for proper evaluation.";
+            }
+            else if(txt.includes('muscle pain') || txt.includes('body pain') || txt.includes('body ache')) {
+                reply = "For muscle pain: Rest and avoid strenuous activity. Apply warm compress or take a warm bath. Gentle stretching helps. Stay hydrated. Usually resolves in 2-3 days. If pain is severe, affects daily activities, or persists beyond a week, consult a doctor.";
+            }
+            else if(txt.includes('toothache') || txt.includes('tooth pain') || txt.includes('dental pain')) {
+                reply = "For toothache: Rinse mouth with warm saltwater. Avoid very hot/cold foods. Take pain relief if needed. Apply cold compress outside the cheek. See a dentist promptly, especially if there's swelling, fever, or difficulty swallowing.";
+            }
+            else if(txt.includes('weakness') || txt.includes('fatigue') || txt.includes('tired')) {
+                reply = "Weakness can be caused by anemia, dehydration, poor sleep, or nutritional deficiencies. Ensure 7-8 hours of sleep, eat balanced meals with iron-rich foods (spinach, dates), drink adequate water. If weakness persists with pale skin, rapid heartbeat, or breathlessness, check with a doctor.";
+            }
+            else if(txt.includes('dizzy') || txt.includes('dizziness') || txt.includes('vertigo')) {
+                reply = "For dizziness: Sit or lie down immediately to prevent falling. Drink water slowly. Avoid sudden movements. Close your eyes and breathe deeply. If accompanied by chest pain, severe headache, double vision, or difficulty speaking, seek emergency care immediately.";
+            }
+            else if(txt.includes('faint') || txt.includes('fainting') || txt.includes('unconscious')) {
+                reply = "Fainting is serious! If someone faints: lay them flat, elevate legs, loosen tight clothing, and call for help. If you feel faint: sit down immediately, lower your head between knees. Seek medical attention especially if it's the first time or happens repeatedly.";
+            }
+            else if(txt.includes('rash') || txt.includes('itching') || txt.includes('skin irritation')) {
+                reply = "For rash/itching: Keep the area clean and dry. Avoid scratching. Apply calamine lotion or aloe vera gel. Wear loose cotton clothing. Avoid known allergens. If rash spreads rapidly, forms blisters, or is accompanied by fever/breathing difficulty, see a doctor urgently.";
+            }
+            else if(txt.includes('burn') || txt.includes('burnt')) {
+                reply = "For minor burns: Immediately cool the area under running water for 10-15 minutes. Don't apply ice, butter, or ointments. Cover loosely with clean cloth. For severe burns (large area, charred skin, or involves face/joints), seek emergency medical care immediately.";
+            }
+            else if(txt.includes('wound') || txt.includes('cut') || txt.includes('bleeding')) {
+                reply = "For wounds: Clean with water, apply pressure with clean cloth to stop bleeding. Once stopped, clean with antiseptic and cover with sterile bandage. For deep cuts, heavy bleeding that won't stop, or signs of infection (redness, swelling, pus), seek medical care.";
+            }
+            else if(txt.includes('allergy') || txt.includes('allergic')) {
+                reply = "For allergic reactions: Identify and avoid the trigger. Take antihistamines if prescribed. For mild reactions (sneezing, itchy eyes), rest and avoid exposure. If you experience difficulty breathing, swelling of face/throat, or rapid heartbeat, call emergency services (108) immediately!";
+            }
+            else if(txt.includes('eye pain') || txt.includes('eye irritation')) {
+                reply = "For eye irritation: Don't rub your eyes. Rinse with clean water or saline solution. Rest your eyes, avoid screens. Use artificial tears if available. If pain is severe, vision changes, or you see halos around lights, visit an eye doctor immediately.";
+            }
+            else if(txt.includes('ear pain') || txt.includes('earache')) {
+                reply = "For ear pain: Apply warm compress outside the ear. Don't insert anything into the ear canal. Take pain relief if needed. If accompanied by fever, discharge from ear, hearing loss, or severe pain, consult a doctor as it may be an infection.";
+            }
+            else if(txt.includes('stress') || txt.includes('anxiety') || txt.includes('anxious')) {
+                reply = "For stress/anxiety: Practice deep breathing (inhale 4 counts, hold 4, exhale 4). Take short walks, stay hydrated, get adequate sleep. Talk to someone you trust. If anxiety interferes with daily life, causes panic attacks, or persists, consider speaking with a mental health professional.";
+            }
+            else if(txt.includes('insomnia') || txt.includes('sleep') || txt.includes('can\'t sleep')) {
+                reply = "For sleep issues: Maintain a regular sleep schedule. Avoid screens 1 hour before bed. Keep bedroom dark and cool. Avoid caffeine after 3 PM. Try relaxation techniques. If insomnia persists beyond 2 weeks and affects daily functioning, consult a doctor.";
+            }
+            else if(txt.includes('period pain') || txt.includes('menstrual') || txt.includes('cramps')) {
+                reply = "For menstrual cramps: Apply heating pad to lower abdomen. Take warm baths. Gentle exercise can help. Stay hydrated. Pain relief medication can be taken if needed. If pain is severe, interferes with daily activities, or is accompanied by heavy bleeding, consult a gynecologist.";
+            }
+            else if(txt.includes('dehydration') || txt.includes('dehydrated')) {
+                reply = "For dehydration: Drink water slowly and steadily. ORS (oral rehydration solution) or coconut water is excellent. Avoid caffeine and alcohol. Rest in a cool place. If experiencing extreme thirst, dark urine, dizziness, or rapid heartbeat, seek medical attention.";
+            }
+            else if(txt.includes('pain') && !txt.includes('no pain')) {
+                reply = "Pain can indicate various conditions. Can you tell me more specifically where the pain is located? (e.g., head, stomach, chest, back, joints). This will help me provide more targeted advice.";
+            }
+            else if(txt.includes('emergency') || txt.includes('urgent') || txt.includes('severe')) {
+                reply = "This sounds urgent! If this is a medical emergency with symptoms like chest pain, difficulty breathing, severe bleeding, loss of consciousness, or suspected stroke/heart attack, please call emergency services (108) immediately or visit the nearest hospital ER.";
+            }
+
+            } // End single symptom block
+
+            chat.innerHTML += `<div class="message msg-bot">${reply}</div>`;
+            chat.scrollTop = chat.scrollHeight;
+        }, 800);
+    }
+
+</script>
+</body>
+</html>
