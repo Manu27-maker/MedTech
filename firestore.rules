@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
+    }
+
+    function ownsUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function ownsCamp(campId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/camps/$(campId)).data.createdBy == request.auth.uid;
+    }
+
+    match /users/{uid}/patients/{patientId} {
+      allow read: if ownsUser(uid);
+      allow create, update: if ownsUser(uid)
+        && request.resource.data.patientId == patientId;
+      allow delete: if ownsUser(uid);
+    }
+
+    // Client-editable profile documents must never grant privileged roles.
+    // Doctor UI privileges are read from Firebase Auth custom claims instead.
+    match /users/{uid}/profile/{profileId} {
+      allow get: if ownsUser(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    match /camps/{campId} {
+      // Camp documents are not discoverable by other accounts.
+      allow get: if signedIn() && resource.data.createdBy == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.id == campId;
+      allow update: if signedIn()
+        && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.id == campId;
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+
+      match /patients/{patientId} {
+        allow read: if ownsCamp(campId);
+        allow create, update: if ownsCamp(campId)
+          && request.resource.data.patientId == patientId
+          && request.resource.data.campId == campId;
+        allow delete: if ownsCamp(campId);
+      }
+
+      match /queue/{patientId} {
+        allow read: if ownsCamp(campId);
+        allow create: if ownsCamp(campId)
+          && request.resource.data.patientId == patientId
+          && request.resource.data.status == 'waiting';
+        allow update: if ownsCamp(campId)
+          && request.resource.data.patientId == resource.data.patientId
+          && request.resource.data.patientName == resource.data.patientName
+          && request.resource.data.tokenNumber == resource.data.tokenNumber
+          && request.resource.data.status in ['waiting', 'in-consultation', 'completed'];
+        allow delete: if ownsCamp(campId);
+      }
+    }
+
+    // A trusted administrator claim grants full access to all paths, including
+    // future collections. All other unmatched paths remain denied.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

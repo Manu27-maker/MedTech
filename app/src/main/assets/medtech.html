@@ -235,6 +235,75 @@
         .disclaimer-box p { font-size: 14px; line-height: 1.5; margin-bottom: 12px; color: var(--text-secondary); }
 
     </style>
+    <!-- QR Code generation + scanning libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    <!-- Firebase SDK (Auth + Firestore) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+        import {
+            getAuth,
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            signInWithCredential,
+            GoogleAuthProvider,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            collectionGroup,
+            doc,
+            setDoc,
+            getDoc,
+            getDocs,
+            deleteDoc,
+            writeBatch,
+            query,
+            where
+        } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAVRU8379M3FZatzxiZ-DOdL9-7rF2ccVQ",
+            authDomain: "medtech-ebe70.firebaseapp.com",
+            projectId: "medtech-ebe70",
+            storageBucket: "medtech-ebe70.firebasestorage.app",
+            messagingSenderId: "568352743710",
+            appId: "1:568352743710:web:c8fb0b520790b60408e90f"
+        };
+
+        const firebaseApp = initializeApp(firebaseConfig);
+        const auth = getAuth(firebaseApp);
+        const db = getFirestore(firebaseApp);
+
+        // Expose to the rest of the app (this file's main script is non-module,
+        // so we attach these to window to bridge the two)
+        window.firebaseAuth = auth;
+        window.firebaseDb = db;
+        window.firebaseFns = {
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            signInWithCredential,
+            GoogleAuthProvider,
+            signOut,
+            onAuthStateChanged,
+            collection,
+            collectionGroup,
+            doc,
+            setDoc,
+            getDoc,
+            getDocs,
+            deleteDoc,
+            writeBatch,
+            query,
+            where
+        };
+
+        // Fire a custom event once Firebase is ready, so the main script
+        // (which loads separately) knows it's safe to use window.firebaseAuth etc.
+        window.dispatchEvent(new Event('firebase-ready'));
+    </script>
 </head>
 <body>
 
@@ -262,13 +331,185 @@
         <div class="loading-bar-container"><div class="loading-bar" id="progressBar"></div></div>
     </div>
 
+    <!-- LOGIN / SIGNUP SCREEN -->
+    <div class="screen" id="auth-screen">
+        <div class="content-scroll" style="justify-content:center; display:flex; flex-direction:column; padding-top:60px;">
+            <h1 style="text-align:center; margin-bottom:8px; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size:28px;">MedTech AI</h1>
+            <p style="text-align:center; color:var(--text-secondary); margin-bottom:30px;" id="authSubtitle">Sign in to continue</p>
+
+            <div class="form-group">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-input" id="authEmail" placeholder="you@example.com">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" class="form-input" id="authPassword" placeholder="At least 6 characters">
+            </div>
+            <div class="form-group" id="authRoleGroup" style="display:none;">
+                <label class="form-label">Account permissions</label>
+                <p style="font-size:13px; color:var(--text-secondary);">New accounts are volunteers. Clinical privileges must be assigned by an administrator.</p>
+            </div>
+            <div id="authError" style="color:var(--danger); font-size:13px; margin-bottom:10px; display:none;"></div>
+
+            <button class="btn-primary" id="authSubmitBtn" onclick="handleAuthSubmit()">Sign In</button>
+
+            <div style="display:flex; align-items:center; gap:10px; margin:16px 0;">
+                <div style="flex:1; height:1px; background:var(--border);"></div>
+                <span style="color:var(--text-secondary); font-size:12px;">OR</span>
+                <div style="flex:1; height:1px; background:var(--border);"></div>
+            </div>
+
+            <button class="btn-primary" style="background:white; color:#1f1f1f; display:flex; align-items:center; justify-content:center; gap:10px;" onclick="handleGoogleSignIn()">
+                <span style="font-size:18px;">G</span> Sign in with Google
+            </button>
+
+            <button class="btn-primary" style="background:transparent; border:1px solid var(--border); margin-top:10px;" onclick="toggleAuthMode()" id="authToggleBtn">
+                Don't have an account? Sign Up
+            </button>
+        </div>
+    </div>
+
     <div class="screen" id="dashboard">
         <div class="header">
             <h1>My Family</h1>
-            <button class="nav-btn" onclick="openSettings()">⚙️</button>
+            <div style="display:flex; gap:8px;">
+                <button class="nav-btn" style="font-size:18px;" onclick="openQueueScreen()">🩺</button>
+                <button class="nav-btn" style="font-size:18px;" onclick="openAnalyticsScreen()">📊</button>
+                <button class="nav-btn" style="font-size:20px;" onclick="showScreen('scan-qr'); startQrScanner();">📷</button>
+                <button class="nav-btn" id="adminConsoleBtn" style="font-size:14px; display:none;" onclick="openAdminConsole()">Admin</button>
+                <button class="nav-btn" onclick="openSettings()">⚙️</button>
+                <button class="nav-btn" style="font-size:18px;" onclick="handleLogout()">🚪</button>
+            </div>
+        </div>
+        <div id="campBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--accent-secondary); display:none; cursor:pointer;" onclick="showCampSessionView(); showScreen('camp-session');">
+            <div style="font-size:12px; color:var(--text-secondary);">Active Camp</div>
+            <div id="campBannerName" style="font-weight:600;"></div>
+        </div>
+        <div id="noCampBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--text-secondary); cursor:pointer;" onclick="showCampSessionView(); showScreen('camp-session');">
+            <div style="font-size:13px; color:var(--text-secondary);">No active camp — tap to start one</div>
         </div>
         <div class="content-scroll" id="membersList"></div>
         <button class="fab-add" onclick="showScreen('add-member')">+</button>
+    </div>
+
+    <!-- CAMP SESSION SCREEN -->
+    <div class="screen" id="camp-session">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1>Camp Session</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <div id="campActiveView" style="display:none;">
+                <div class="form-group">
+                    <label class="form-label">Camp Name</label>
+                    <div id="viewCampName" style="color:white; font-size:18px; font-weight:600;"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Location</label>
+                    <div id="viewCampLocation" style="color:var(--text-secondary);"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Date</label>
+                    <div id="viewCampDate" style="color:var(--text-secondary);"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Patients Registered</label>
+                    <div id="viewCampCount" style="color:var(--accent-secondary); font-size:20px; font-weight:700;"></div>
+                </div>
+                <button class="btn-primary" style="background: var(--danger);" onclick="endCampSession()">Leave Camp Session</button>
+            </div>
+            <div id="campFormView">
+                <div class="form-group">
+                    <label class="form-label">Camp Name</label>
+                    <input type="text" class="form-input" id="campName" placeholder="e.g. Rural Health Camp - Sept 2026">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Location</label>
+                    <input type="text" class="form-input" id="campLocation" placeholder="e.g. Community Hall, Kanakapura">
+                </div>
+                <button class="btn-primary" onclick="startCampSession()">Start New Camp Session</button>
+
+                <p style="font-size:13px; color:var(--text-secondary); margin-top:16px;">Camp records are private to their creator. Start your own camp to record patients.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- QR SCAN SCREEN -->
+    <div class="screen" id="scan-qr">
+        <div class="header">
+            <button class="nav-btn" onclick="stopQrScanner(); showScreen('dashboard');">←</button>
+            <h1>Scan Patient QR</h1>
+            <div style="width: 24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <div id="qr-reader" style="width:100%; border-radius:12px; overflow:hidden;"></div>
+            <p style="text-align:center; color:var(--text-secondary); margin-top:16px; font-size:13px;">
+                Point the camera at a patient's QR code to open their profile.
+            </p>
+        </div>
+    </div>
+
+    <!-- ADMIN CONSOLE: access gated by the trusted Firebase Auth admin claim -->
+    <div class="screen" id="admin-console">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1>Admin Console</h1>
+            <button class="nav-btn" style="font-size:18px;" onclick="loadAdminCamps()">↻</button>
+        </div>
+        <div class="content-scroll">
+            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">Administrator access is sensitive. Review ownership and records before taking action.</p>
+            <h3 style="margin-bottom:10px;">Camps</h3>
+            <input class="form-input" id="adminCampSearch" placeholder="Search name, location, ID, or owner" oninput="renderAdminCamps()">
+            <div id="adminCampStatus" style="font-size:13px; color:var(--text-secondary); margin:10px 0;"></div>
+            <div id="adminCampsList"></div>
+
+            <hr style="border:0; border-top:1px solid var(--border); margin:24px 0;">
+            <h3 style="margin-bottom:8px;">Personal patient records</h3>
+            <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Loads all users' personal records for administrative review.</p>
+            <button class="btn-primary" onclick="loadAdminPersonalPatients()">Load personal records</button>
+            <input class="form-input" id="adminPatientSearch" style="margin-top:12px;" placeholder="Search patient, ID, or account UID" oninput="renderAdminPersonalPatients()">
+            <div id="adminPatientStatus" style="font-size:13px; color:var(--text-secondary); margin:10px 0;"></div>
+            <div id="adminPersonalPatientsList"></div>
+        </div>
+    </div>
+
+    <div class="screen" id="admin-camp-detail">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('admin-console')">←</button>
+            <h1>Camp Review</h1>
+            <div style="width:24px;"></div>
+        </div>
+        <div class="content-scroll">
+            <h2 id="adminCampTitle" style="margin-bottom:8px;"></h2>
+            <div id="adminCampMeta" style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;"></div>
+            <button class="btn-primary" style="background:var(--danger);" onclick="deleteSelectedAdminCamp()">Permanently delete camp and records</button>
+            <div id="adminCampDetailStatus" style="font-size:13px; color:var(--text-secondary); margin:14px 0;"></div>
+            <h3 style="margin:18px 0 10px;">Patient records</h3>
+            <div id="adminCampPatients"></div>
+            <h3 style="margin:18px 0 10px;">Queue records</h3>
+            <div id="adminCampQueue"></div>
+        </div>
+    </div>
+
+    <!-- DOCTOR CONSULTATION QUEUE -->
+    <div class="screen" id="queue-screen">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1>Consultation Queue</h1>
+            <button class="nav-btn" style="font-size:18px;" onclick="renderQueueScreen()">↻</button>
+        </div>
+        <div class="content-scroll" id="queueList"></div>
+    </div>
+
+    <!-- CAMP ANALYTICS -->
+    <div class="screen" id="analytics-screen">
+        <div class="header">
+            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <h1>Camp Analytics</h1>
+            <button class="nav-btn" style="font-size:18px;" onclick="renderAnalytics()">↻</button>
+        </div>
+        <div class="content-scroll" id="analyticsContent"></div>
     </div>
 
     <!-- SETTINGS SCREEN -->
@@ -322,6 +563,10 @@
             <button class="nav-btn" style="color: var(--danger); font-size: 20px;" onclick="deleteMember()">🗑️</button>
         </div>
         <div class="content-scroll">
+            <div style="text-align:center; margin-bottom:20px; padding:20px; background:var(--bg-card); border-radius:16px; border:1px solid var(--border);">
+                <div id="hubQrCode" style="display:flex; justify-content:center; margin-bottom:8px;"></div>
+                <div style="font-size:12px; color:var(--text-secondary);">Patient ID: <span id="hubPatientId"></span></div>
+            </div>
             <div class="grid-menu">
                 <div class="menu-item" onclick="startAIChat()">
                     <div class="menu-icon">🩺</div>
@@ -446,8 +691,28 @@
 <script>
     // --- State ---
     let members = JSON.parse(localStorage.getItem('medtech_members')) || [];
+    let activeCamp = JSON.parse(localStorage.getItem('active_camp')) || null;
+    let html5QrScanner = null;
+    let isSignupMode = false;
+    let currentUser = null;
+    let userRole = 'volunteer'; // 'volunteer' or 'doctor'
+    let isAdminUser = false;
+    let adminCamps = [];
+    let selectedAdminCamp = null;
+    let adminPersonalPatients = [];
+    let firebaseReady = false;
     let currentMemberIndex = -1;
     let currentListMode = 'checkup'; // 'checkup' or 'vax'
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        })[char]);
+    }
 
     // --- DISCLAIMER ---
     function checkDisclaimer() {
@@ -522,13 +787,227 @@
     }
 
     // --- Init ---
+    // --- FIREBASE AUTH ---
+    let hasResolvedAuthOnce = false;
+    window.addEventListener('firebase-ready', () => {
+        firebaseReady = true;
+        window.firebaseFns.onAuthStateChanged(window.firebaseAuth, (user) => {
+            const cachedUid = localStorage.getItem('medtech_members_uid');
+            if (!user || cachedUid !== user.uid) {
+                members = [];
+                currentMemberIndex = -1;
+                localStorage.removeItem('medtech_members');
+            }
+            if (activeCamp && (!user || activeCamp.createdBy !== user.uid)) {
+                activeCamp = null;
+                localStorage.removeItem('active_camp');
+            }
+            currentUser = user;
+            userRole = 'volunteer';
+            isAdminUser = false;
+            adminCamps = [];
+            adminPersonalPatients = [];
+            selectedAdminCamp = null;
+            const adminButton = document.getElementById('adminConsoleBtn');
+            if (adminButton) adminButton.style.display = 'none';
+
+            if (user) {
+                localStorage.setItem('medtech_members_uid', user.uid);
+                loadPatientsFromCloud();
+                loadUserClaims(user.uid, (claims) => {
+                    userRole = claims.doctor ? 'doctor' : 'volunteer';
+                    isAdminUser = claims.admin;
+                    if (adminButton) adminButton.style.display = isAdminUser ? 'inline-block' : 'none';
+                });
+            } else {
+                localStorage.removeItem('medtech_members_uid');
+            }
+
+            if (!hasResolvedAuthOnce) {
+                // First callback: tell window.onload it's safe to proceed past splash
+                hasResolvedAuthOnce = true;
+                window.dispatchEvent(new Event('firebase-auth-resolved'));
+            }
+
+            // Route after every callback, including the first one if the splash
+            // timeout already fired before Firebase resolved the signed-in user.
+            if (user) {
+                showScreen('dashboard');
+            } else {
+                members = [];
+                saveMembers();
+                showScreen('auth-screen');
+            }
+        });
+    });
+
+    function toggleAuthMode() {
+        isSignupMode = !isSignupMode;
+        document.getElementById('authSubtitle').innerText = isSignupMode ? 'Create an account' : 'Sign in to continue';
+        document.getElementById('authSubmitBtn').innerText = isSignupMode ? 'Sign Up' : 'Sign In';
+        document.getElementById('authToggleBtn').innerText = isSignupMode ? 'Already have an account? Sign In' : "Don't have an account? Sign Up";
+        document.getElementById('authRoleGroup').style.display = isSignupMode ? 'block' : 'none';
+        document.getElementById('authError').style.display = 'none';
+    }
+
+    function showAuthError(message) {
+        const el = document.getElementById('authError');
+        el.innerText = message;
+        el.style.display = 'block';
+    }
+
+    function handleAuthSubmit() {
+        if (!firebaseReady) {
+            showAuthError("Still connecting, please wait a moment and try again.");
+            return;
+        }
+        const email = document.getElementById('authEmail').value.trim();
+        const password = document.getElementById('authPassword').value;
+
+        if (!email || !password) {
+            showAuthError("Please enter both email and password.");
+            return;
+        }
+        if (password.length < 6) {
+            showAuthError("Password must be at least 6 characters.");
+            return;
+        }
+
+        const { createUserWithEmailAndPassword, signInWithEmailAndPassword } = window.firebaseFns;
+        const authAction = isSignupMode
+            ? createUserWithEmailAndPassword(window.firebaseAuth, email, password)
+            : signInWithEmailAndPassword(window.firebaseAuth, email, password);
+
+        authAction
+            .then(() => {
+                document.getElementById('authEmail').value = "";
+                document.getElementById('authPassword').value = "";
+                // onAuthStateChanged listener above will handle navigation
+            })
+            .catch((error) => {
+                showAuthError(friendlyAuthError(error.code));
+            });
+    }
+
+    // --- USER ROLES ---
+    function loadUserClaims(uid, callback) {
+        if (!firebaseReady || !currentUser || currentUser.uid !== uid) {
+            callback({ doctor: false, admin: false });
+            return;
+        }
+        currentUser.getIdTokenResult()
+            .then((tokenResult) => {
+                if (currentUser && currentUser.uid === uid) {
+                    callback({
+                        doctor: tokenResult.claims.doctor === true,
+                        admin: tokenResult.claims.admin === true
+                    });
+                }
+            })
+            .catch(() => {
+                if (currentUser && currentUser.uid === uid) callback({ doctor: false, admin: false });
+            });
+    }
+
+    function friendlyAuthError(code) {
+        switch (code) {
+            case 'auth/email-already-in-use': return "An account already exists with this email.";
+            case 'auth/invalid-email': return "Please enter a valid email address.";
+            case 'auth/weak-password': return "Password is too weak (minimum 6 characters).";
+            case 'auth/user-not-found':
+            case 'auth/wrong-password':
+            case 'auth/invalid-credential': return "Incorrect email or password.";
+            default: return "Something went wrong. Please try again.";
+        }
+    }
+
+    function handleLogout() {
+        if (!confirm("Sign out of MedTech?")) return;
+        if (firebaseReady) {
+            window.firebaseFns.signOut(window.firebaseAuth);
+        }
+        // Also clear the native Google session, otherwise the account picker
+        // silently re-selects the same account next time without asking.
+        if (isBridgeAvailable() && AndroidBridge.signOutGoogle) {
+            AndroidBridge.signOutGoogle();
+        }
+    }
+
+    // --- GOOGLE SIGN-IN (native, via AndroidBridge) ---
+    let googleSignInInProgress = false;
+    function handleGoogleSignIn() {
+        if (googleSignInInProgress) {
+            return; // ignore duplicate taps/calls while one is already running
+        }
+        if (!firebaseReady) {
+            showAuthError("Still connecting, please wait a moment and try again.");
+            return;
+        }
+        if (!isBridgeAvailable() || !AndroidBridge.signInWithGoogle) {
+            showAuthError("Google Sign-In isn't available outside the Android app.");
+            return;
+        }
+        googleSignInInProgress = true;
+        AndroidBridge.signInWithGoogle();
+        // MainActivity.kt returns an ID token; the Firebase JS SDK must exchange
+        // it so this WebView's Auth and Firestore share the same user session.
+    }
+
+    function completeGoogleSignIn(idToken) {
+        const { signInWithCredential, GoogleAuthProvider } = window.firebaseFns;
+        const credential = GoogleAuthProvider.credential(idToken);
+        signInWithCredential(window.firebaseAuth, credential)
+            .then(() => {
+                googleSignInInProgress = false;
+                document.getElementById('authError').style.display = 'none';
+                // onAuthStateChanged handles navigation after Firebase accepts the credential.
+            })
+            .catch((error) => {
+                googleSignInInProgress = false;
+                console.warn('Firebase Google sign-in failed:', error.code);
+                if (error.code === 'auth/operation-not-allowed') {
+                    showAuthError("Google Sign-In isn't enabled for this Firebase project.");
+                } else if (error.code === 'auth/network-request-failed') {
+                    showAuthError("Couldn't connect to Firebase. Check your internet connection and try again.");
+                } else {
+                    showAuthError("Google sign-in failed. Please try again.");
+                }
+            });
+    }
+
+    // Native Kotlin returns the Google ID token or a user-visible error here.
+    window.onNativeEvent = function(eventName, message) {
+        if (eventName === 'googleSignInError') {
+            googleSignInInProgress = false;
+            showAuthError(message);
+        } else if (eventName === 'googleSignInIdToken') {
+            completeGoogleSignIn(message);
+        }
+    };
+
     window.onload = () => {
         checkDisclaimer();
+        renderCampBanner();
         document.getElementById('progressBar').style.width = "100%";
-        setTimeout(() => {
-            if(members.length > 0) renderDashboard();
-            showScreen('dashboard');
-        }, 2000);
+
+        let authStateKnown = false;
+
+        function proceedPastSplash() {
+            if (authStateKnown) return; // avoid running twice
+            authStateKnown = true;
+            document.getElementById('splash').classList.remove('active');
+            if (currentUser) {
+                if (members.length > 0) renderDashboard();
+                showScreen('dashboard');
+            } else {
+                showScreen('auth-screen');
+            }
+        }
+
+        // Wait for Firebase to confirm login state, but don't hang forever
+        // if Firebase is slow to load (e.g. poor connectivity at a camp).
+        window.addEventListener('firebase-auth-resolved', proceedPastSplash, { once: true });
+        setTimeout(proceedPastSplash, 3000); // fallback: proceed anyway after 3s
     };
 
     function showScreen(id) {
@@ -538,6 +1017,440 @@
 
     function saveMembers() {
         localStorage.setItem('medtech_members', JSON.stringify(members));
+        if (currentUser) {
+            localStorage.setItem('medtech_members_uid', currentUser.uid);
+        } else {
+            localStorage.removeItem('medtech_members_uid');
+        }
+        // Keep cloud copy in sync for whichever patient is currently open
+        // (covers edits to custom reminders/vaccinations, not just add/delete)
+        if (currentMemberIndex >= 0 && members[currentMemberIndex]) {
+            savePatientToCloud(members[currentMemberIndex]);
+        }
+    }
+
+    // --- FIRESTORE SYNC: PATIENTS ---
+    // Patients in a camp are private to its creator under camps/{campId}/patients.
+    // Without an active camp, they stay private under users/{uid}/patients.
+    function patientCollectionRef() {
+        const { collection } = window.firebaseFns;
+        if (activeCamp) {
+            return collection(window.firebaseDb, 'camps', activeCamp.id, 'patients');
+        }
+        return collection(window.firebaseDb, 'users', currentUser.uid, 'patients');
+    }
+
+    function savePatientToCloud(member) {
+        if (!firebaseReady || !currentUser) return; // offline/local-only fallback
+        const { doc, setDoc } = window.firebaseFns;
+        const ref = doc(patientCollectionRef(), member.patientId);
+        setDoc(ref, member).catch((err) => {
+            console.warn('Failed to sync patient to cloud:', err);
+        });
+    }
+
+    function deletePatientFromCloud(patientId) {
+        if (!firebaseReady || !currentUser) return;
+        const { doc, deleteDoc } = window.firebaseFns;
+        const ref = doc(patientCollectionRef(), patientId);
+        deleteDoc(ref).catch((err) => {
+            console.warn('Failed to delete patient from cloud:', err);
+        });
+    }
+
+    // Loads either the creator's active camp patients or their own personal list.
+    function loadPatientsFromCloud() {
+        if (!firebaseReady || !currentUser) return;
+        const { getDocs } = window.firebaseFns;
+        getDocs(patientCollectionRef())
+            .then((snapshot) => {
+                const cloudMembers = [];
+                snapshot.forEach((docSnap) => cloudMembers.push(docSnap.data()));
+                members = cloudMembers; // replace, even if empty — an empty camp is valid
+                saveMembers();
+                renderDashboard();
+            })
+            .catch((err) => {
+                console.warn('Failed to load patients from cloud, using local data:', err);
+            });
+    }
+
+    // --- FIRESTORE SYNC: CREATOR-ONLY CAMPS ---
+    function saveCampToCloud(camp) {
+        if (!firebaseReady || !currentUser) return Promise.resolve(false);
+        const { doc, setDoc, collection } = window.firebaseFns;
+        const ref = doc(collection(window.firebaseDb, 'camps'), camp.id);
+        return setDoc(ref, camp).then(() => true).catch((err) => {
+            console.warn('Failed to sync camp to cloud:', err);
+            return false;
+        });
+    }
+
+    // --- DOCTOR CONSULTATION QUEUE ---
+    // Queue entries live in the creator-only camp collection.
+    function queueCollectionRef() {
+        const { collection } = window.firebaseFns;
+        return collection(window.firebaseDb, 'camps', activeCamp.id, 'queue');
+    }
+
+    function enqueuePatient(member) {
+        if (!firebaseReady || !currentUser || !activeCamp) return;
+        const { doc, setDoc } = window.firebaseFns;
+        const tokenNumber = (activeCamp.patientCount || 1); // simple running count as token
+        const entry = {
+            patientId: member.patientId,
+            patientName: member.name,
+            tokenNumber: tokenNumber,
+            status: 'waiting', // waiting -> in-consultation -> completed
+            checkedInAt: Date.now(),
+            calledAt: null,
+            completedAt: null,
+            doctorNotes: ''
+        };
+        const ref = doc(queueCollectionRef(), member.patientId);
+        setDoc(ref, entry).catch((err) => {
+            console.warn('Failed to add patient to queue:', err);
+        });
+    }
+
+    let queueEntries = []; // cache of last-loaded queue, for button lookups by index
+
+    function loadQueue(callback) {
+        if (!firebaseReady || !currentUser || !activeCamp) {
+            callback([]);
+            return;
+        }
+        const { getDocs } = window.firebaseFns;
+        getDocs(queueCollectionRef())
+            .then((snapshot) => {
+                const entries = [];
+                snapshot.forEach((docSnap) => entries.push(docSnap.data()));
+                entries.sort((a, b) => (a.tokenNumber || 0) - (b.tokenNumber || 0));
+                callback(entries);
+            })
+            .catch((err) => {
+                console.warn('Failed to load queue:', err);
+                callback([]);
+            });
+    }
+
+    function openQueueScreen() {
+        if (!activeCamp) {
+            alert("Start your own camp session first to use the consultation queue.");
+            return;
+        }
+        showScreen('queue-screen');
+        renderQueueScreen();
+    }
+
+    function renderQueueScreen() {
+        const list = document.getElementById('queueList');
+        list.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">Loading queue...</p>`;
+
+        loadQueue((entries) => {
+            queueEntries = entries;
+            if (entries.length === 0) {
+                list.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">No patients in the queue yet.</p>`;
+                return;
+            }
+
+            const statusLabel = { waiting: 'Waiting', 'in-consultation': 'In Consultation', completed: 'Completed' };
+            const statusColor = { waiting: 'var(--text-secondary)', 'in-consultation': 'var(--accent-secondary)', completed: 'var(--success)' };
+
+            list.innerHTML = "";
+            entries.forEach((entry, idx) => {
+                const isDoctor = userRole === 'doctor';
+                let actionBtn = '';
+                if (isDoctor && entry.status === 'waiting') {
+                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" onclick="callNextPatient(${idx})">Call</button>`;
+                } else if (isDoctor && entry.status === 'in-consultation') {
+                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" onclick="markPatientDone(${idx})">Mark Done</button>`;
+                }
+
+                list.innerHTML += `
+                    <div class="list-item">
+                        <div>
+                            <h4 style="color:white; margin-bottom:4px;">Token ${escapeHtml(entry.tokenNumber)} — ${escapeHtml(entry.patientName)}</h4>
+                            <span style="font-size:12px; color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
+                        </div>
+                        ${actionBtn}
+                    </div>
+                `;
+            });
+        });
+    }
+
+    function updateQueueEntry(patientId, updates) {
+        if (!firebaseReady || !currentUser || !activeCamp) return;
+        const { doc, setDoc } = window.firebaseFns;
+        const ref = doc(queueCollectionRef(), patientId);
+        setDoc(ref, updates, { merge: true }).catch((err) => {
+            console.warn('Failed to update queue entry:', err);
+        });
+    }
+
+    function callNextPatient(idx) {
+        const entry = queueEntries[idx];
+        if (!entry) return;
+        updateQueueEntry(entry.patientId, { status: 'in-consultation', calledAt: Date.now() });
+        entry.status = 'in-consultation'; // optimistic local update
+        renderQueueScreenFromCache();
+    }
+
+    function markPatientDone(idx) {
+        const entry = queueEntries[idx];
+        if (!entry) return;
+        updateQueueEntry(entry.patientId, { status: 'completed', completedAt: Date.now() });
+        entry.status = 'completed';
+        renderQueueScreenFromCache();
+    }
+
+    // Re-renders using the already-loaded queueEntries cache (avoids a full
+    // reload + flicker right after a doctor action; a fresh load still happens
+    // next time the screen is opened).
+    function renderQueueScreenFromCache() {
+        const list = document.getElementById('queueList');
+        const statusLabel = { waiting: 'Waiting', 'in-consultation': 'In Consultation', completed: 'Completed' };
+        const statusColor = { waiting: 'var(--text-secondary)', 'in-consultation': 'var(--accent-secondary)', completed: 'var(--success)' };
+
+        list.innerHTML = "";
+        queueEntries.forEach((entry, idx) => {
+            const isDoctor = userRole === 'doctor';
+            let actionBtn = '';
+            if (isDoctor && entry.status === 'waiting') {
+                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" onclick="callNextPatient(${idx})">Call</button>`;
+            } else if (isDoctor && entry.status === 'in-consultation') {
+                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" onclick="markPatientDone(${idx})">Mark Done</button>`;
+            }
+            list.innerHTML += `
+                <div class="list-item">
+                    <div>
+                        <h4 style="color:white; margin-bottom:4px;">Token ${escapeHtml(entry.tokenNumber)} — ${escapeHtml(entry.patientName)}</h4>
+                        <span style="font-size:12px; color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
+                    </div>
+                    ${actionBtn}
+                </div>
+            `;
+        });
+    }
+
+    // --- CAMP ANALYTICS ---
+    // Computed client-side from data already in Firestore (patients + queue) —
+    // no new writes, no stored "analytics" documents to keep in sync.
+    function openAnalyticsScreen() {
+        if (!activeCamp) {
+            alert("Start your own camp session first to view analytics.");
+            return;
+        }
+        showScreen('analytics-screen');
+        renderAnalytics();
+    }
+
+    function statCard(label, value, color) {
+        const allowedColors = ['white', 'var(--text-secondary)', 'var(--accent-secondary)', 'var(--success)'];
+        const safeColor = allowedColors.includes(color) ? color : 'white';
+        return `
+            <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+                <span style="color:var(--text-secondary); font-size:14px;">${escapeHtml(label)}</span>
+                <span style="font-size:22px; font-weight:700; color:${safeColor};">${escapeHtml(value)}</span>
+            </div>
+        `;
+    }
+
+    function renderAnalytics() {
+        const content = document.getElementById('analyticsContent');
+        content.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">Crunching numbers...</p>`;
+
+        // Pull fresh patient + queue data for this creator-owned camp.
+        const { getDocs } = window.firebaseFns;
+
+        Promise.all([
+            getDocs(patientCollectionRefForCamp(activeCamp.id)),
+            getDocs(queueCollectionRef())
+        ]).then(([patientSnap, queueSnap]) => {
+            const patients = [];
+            patientSnap.forEach((d) => patients.push(d.data()));
+            const queue = [];
+            queueSnap.forEach((d) => queue.push(d.data()));
+
+            renderAnalyticsContent(patients, queue);
+        }).catch((err) => {
+            console.warn('Failed to load analytics data:', err);
+            content.innerHTML = `<p style="text-align:center; color:var(--danger); margin-top:30px;">Couldn't load analytics. Check your connection.</p>`;
+        });
+    }
+
+    // Needed because patientCollectionRef() depends on the *current* activeCamp,
+    // which is already the case here, but kept explicit for clarity/reuse.
+    function patientCollectionRefForCamp(campId) {
+        const { collection } = window.firebaseFns;
+        return collection(window.firebaseDb, 'camps', campId, 'patients');
+    }
+
+    function renderAnalyticsContent(patients, queue) {
+        const content = document.getElementById('analyticsContent');
+
+        // Age groups
+        let children = 0, adults = 0, seniors = 0;
+        patients.forEach((p) => {
+            const age = parseInt(p.age);
+            if (age < 18) children++;
+            else if (age < 60) adults++;
+            else seniors++;
+        });
+
+        // Queue status breakdown
+        let waiting = 0, inConsultation = 0, completed = 0;
+        queue.forEach((q) => {
+            if (q.status === 'waiting') waiting++;
+            else if (q.status === 'in-consultation') inConsultation++;
+            else if (q.status === 'completed') completed++;
+        });
+
+        // Vaccination / checkup totals across all patients in this camp
+        let totalVax = 0, totalCheckups = 0;
+        patients.forEach((p) => {
+            totalVax += (p.customVaccinations || []).length;
+            totalCheckups += (p.customReminders || []).length;
+        });
+
+        content.innerHTML = `
+            <h3 style="color:var(--accent-secondary); margin-bottom:12px; font-size:14px;">OVERVIEW</h3>
+            ${statCard('Total Patients', patients.length)}
+            ${statCard('Vaccinations Logged', totalVax)}
+            ${statCard('Checkups Logged', totalCheckups)}
+
+            <h3 style="color:var(--accent-secondary); margin:20px 0 12px; font-size:14px;">AGE DISTRIBUTION</h3>
+            ${statCard('Children (under 18)', children)}
+            ${statCard('Adults (18–59)', adults)}
+            ${statCard('Seniors (60+)', seniors)}
+
+            <h3 style="color:var(--accent-secondary); margin:20px 0 12px; font-size:14px;">CONSULTATION QUEUE</h3>
+            ${statCard('Waiting', waiting, 'var(--text-secondary)')}
+            ${statCard('In Consultation', inConsultation, 'var(--accent-secondary)')}
+            ${statCard('Completed', completed, 'var(--success)')}
+        `;
+    }
+
+    // --- PATIENT ID GENERATION ---
+    function generatePatientId() {
+        const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+        return 'PT-' + Date.now().toString(36).toUpperCase() + '-' + rand;
+    }
+
+    // --- CAMP SESSION ---
+    function saveActiveCamp() {
+        localStorage.setItem('active_camp', JSON.stringify(activeCamp));
+        renderCampBanner();
+        return activeCamp ? saveCampToCloud(activeCamp) : Promise.resolve(true);
+    }
+
+    function renderCampBanner() {
+        const bannerOn = document.getElementById('campBanner');
+        const bannerOff = document.getElementById('noCampBanner');
+        if (activeCamp) {
+            bannerOn.style.display = 'block';
+            bannerOff.style.display = 'none';
+            document.getElementById('campBannerName').innerText = activeCamp.name + ' • ' + (activeCamp.patientCount || 0) + ' registered';
+        } else {
+            bannerOn.style.display = 'none';
+            bannerOff.style.display = 'block';
+        }
+    }
+
+    function startCampSession() {
+        const name = document.getElementById('campName').value.trim();
+        const location = document.getElementById('campLocation').value.trim();
+        if (!name) return alert("Please enter a camp name.");
+
+        activeCamp = {
+            id: 'CAMP-' + Date.now(),
+            name: name,
+            location: location || 'Not specified',
+            date: new Date().toLocaleDateString(),
+            patientCount: 0,
+            createdBy: currentUser ? currentUser.uid : null,
+            createdByEmail: currentUser ? currentUser.email : null,
+            createdAt: Date.now()
+        };
+        document.getElementById('campName').value = "";
+        document.getElementById('campLocation').value = "";
+        saveActiveCamp().then((saved) => {
+            if (!saved) {
+                activeCamp = null;
+                localStorage.removeItem('active_camp');
+                renderCampBanner();
+                showCampSessionView();
+                alert("Couldn't save the camp. Check your connection and try again.");
+                return;
+            }
+            loadPatientsFromCloud(); // the creator's new camp is empty
+            showCampSessionView();
+            showScreen('dashboard');
+        });
+    }
+
+    function endCampSession() {
+        if (!confirm("End your private camp session? Its records remain saved and visible only to your account.")) return;
+        activeCamp = null;
+        saveActiveCamp();
+        loadPatientsFromCloud(); // reverts to the user's personal patient list
+        showScreen('dashboard');
+    }
+
+    function showCampSessionView() {
+        const activeView = document.getElementById('campActiveView');
+        const formView = document.getElementById('campFormView');
+        if (activeCamp) {
+            activeView.style.display = 'block';
+            formView.style.display = 'none';
+            document.getElementById('viewCampName').innerText = activeCamp.name;
+            document.getElementById('viewCampLocation').innerText = activeCamp.location;
+            document.getElementById('viewCampDate').innerText = activeCamp.date;
+            document.getElementById('viewCampCount').innerText = (activeCamp.patientCount || 0) + ' patients';
+        } else {
+            activeView.style.display = 'none';
+            formView.style.display = 'block';
+        }
+    }
+
+    // --- QR SCANNING (find patient by scanned Patient ID) ---
+    function startQrScanner() {
+        if (typeof Html5Qrcode === 'undefined') {
+            alert("QR scanner unavailable — no internet connection to load the scanner library.");
+            showScreen('dashboard');
+            return;
+        }
+        html5QrScanner = new Html5Qrcode("qr-reader");
+        html5QrScanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: 220 },
+            (decodedText) => {
+                onQrScanned(decodedText);
+            },
+            (errorMessage) => { /* ignore per-frame scan misses */ }
+        ).catch((err) => {
+            alert("Could not start camera: " + err);
+            showScreen('dashboard');
+        });
+    }
+
+    function stopQrScanner() {
+        if (html5QrScanner) {
+            html5QrScanner.stop().catch(() => {});
+            html5QrScanner = null;
+        }
+    }
+
+    function onQrScanned(patientId) {
+        const idx = members.findIndex(m => m.patientId === patientId);
+        stopQrScanner();
+        if (idx === -1) {
+            alert("No patient found for this QR code.");
+            showScreen('dashboard');
+            return;
+        }
+        openMember(idx);
     }
 
     // --- Dashboard Logic ---
@@ -554,10 +1467,10 @@
             list.innerHTML += `
                 <div class="member-card" onclick="openMember(${idx})">
                     <div>
-                        <h3 style="color:white; margin-bottom: 4px;">${m.name}</h3>
-                        <span style="font-size: 13px; color: var(--text-secondary);">${m.relation}</span>
+                        <h3 style="color:white; margin-bottom: 4px;">${escapeHtml(m.name)}</h3>
+                        <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(m.relation)}</span>
                     </div>
-                    <span style="font-size: 18px; font-weight: 700; color: var(--accent-secondary);">${m.age}y</span>
+                    <span style="font-size: 18px; font-weight: 700; color: var(--accent-secondary);">${escapeHtml(m.age)}y</span>
                 </div>
             `;
         });
@@ -577,14 +1490,23 @@
         if (!relation) return alert("Please enter a relation.");
 
         const newMember = {
+            patientId: generatePatientId(),
             name: name,
             age: age,
             relation: relation,
+            campId: activeCamp ? activeCamp.id : null,
+            addedBy: currentUser ? currentUser.email : null,
             customReminders: [],
             customVaccinations: []
         };
         members.push(newMember);
-        saveMembers();
+        saveMembers(); // note: currentMemberIndex isn't pointing at newMember yet, so sync explicitly
+        savePatientToCloud(newMember);
+        if (activeCamp) {
+            activeCamp.patientCount = (activeCamp.patientCount || 0) + 1;
+            saveActiveCamp();
+            enqueuePatient(newMember); // auto check-in to the doctor's queue
+        }
         document.getElementById('mName').value = "";
         document.getElementById('mAge').value = "";
         document.getElementById('mRelation').value = "";
@@ -594,14 +1516,42 @@
 
     function openMember(idx) {
         currentMemberIndex = idx;
-        document.getElementById('hubTitle').innerText = members[idx].name;
+        const m = members[idx];
+        document.getElementById('hubTitle').innerText = m.name;
+
+        // Backfill patientId for members created before this feature existed
+        if (!m.patientId) {
+            m.patientId = generatePatientId();
+            saveMembers();
+        }
+
+        document.getElementById('hubPatientId').innerText = m.patientId;
+        renderPatientQr(m.patientId);
         showScreen('member-hub');
+    }
+
+    function renderPatientQr(patientId) {
+        const qrContainer = document.getElementById('hubQrCode');
+        qrContainer.innerHTML = "";
+        if (typeof QRCode !== 'undefined') {
+            new QRCode(qrContainer, {
+                text: patientId,
+                width: 140,
+                height: 140,
+                colorDark: "#0f172a",
+                colorLight: "#f8fafc"
+            });
+        } else {
+            qrContainer.innerHTML = `<span style="color:var(--text-secondary); font-size:12px;">QR unavailable (offline)</span>`;
+        }
     }
 
     function deleteMember() {
         if(confirm("Are you sure you want to delete this profile?")) {
+            const deletedPatientId = members[currentMemberIndex].patientId;
             members.splice(currentMemberIndex, 1);
             saveMembers();
+            if (deletedPatientId) deletePatientFromCloud(deletedPatientId);
             renderDashboard();
             showScreen('dashboard');
         }
@@ -624,8 +1574,8 @@
                 list.innerHTML += `
                     <div class="list-item custom">
                         <div>
-                            <h4 style="color:white; margin-bottom:4px;">${r.title}</h4>
-                            <span style="font-size:13px; color:var(--text-secondary);">${r.freq}</span>
+                            <h4 style="color:white; margin-bottom:4px;">${escapeHtml(r.title)}</h4>
+                            <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(r.freq)}</span>
                         </div>
                         <button class="delete-btn" onclick="deleteCustomReminder(${idx})">🗑️</button>
                     </div>
@@ -644,8 +1594,8 @@
             list.innerHTML += `
                 <div class="list-item">
                     <div>
-                        <h4 style="color:white; margin-bottom:4px;">${c.t}</h4>
-                        <span style="font-size:13px; color:var(--text-secondary);">${c.f}</span>
+                        <h4 style="color:white; margin-bottom:4px;">${escapeHtml(c.t)}</h4>
+                        <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(c.f)}</span>
                     </div>
                 </div>
             `;
@@ -710,8 +1660,8 @@
                 list.innerHTML += `
                     <div class="list-item custom">
                         <div>
-                            <h4 style="color:white; margin-bottom:4px;">${v.title}</h4>
-                            <span style="font-size:13px; color:var(--text-secondary);">${v.status}</span>
+                            <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.title)}</h4>
+                            <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(v.status)}</span>
                         </div>
                         <button class="delete-btn" onclick="deleteCustomVax(${idx})">🗑️</button>
                     </div>
@@ -729,8 +1679,8 @@
             list.innerHTML += `
                 <div class="list-item">
                     <div>
-                        <h4 style="color:white; margin-bottom:4px;">${v.t}</h4>
-                        <span style="font-size:12px; background:rgba(255,255,255,0.1); padding:4px 8px; border-radius:4px; color:var(--text-secondary);">${v.s}</span>
+                        <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.t)}</h4>
+                        <span style="font-size:12px; background:rgba(255,255,255,0.1); padding:4px 8px; border-radius:4px; color:var(--text-secondary);">${escapeHtml(v.s)}</span>
                     </div>
                 </div>
             `;
@@ -784,7 +1734,7 @@
     function startAIChat() {
         const m = members[currentMemberIndex];
         const chat = document.getElementById('chatHistory');
-        chat.innerHTML = `<div class="message msg-bot">Hi! I am ready to discuss health concerns for <strong>${m.name}</strong>. Remember, this is general guidance only — not a medical diagnosis.</div>`;
+        chat.innerHTML = `<div class="message msg-bot">Hi! I am ready to discuss health concerns for <strong>${escapeHtml(m.name)}</strong>. Remember, this is general guidance only — not a medical diagnosis.</div>`;
         showScreen('ai-chat');
     }
 
@@ -796,7 +1746,7 @@
         if(!txt) return;
 
         const chat = document.getElementById('chatHistory');
-        chat.innerHTML += `<div class="message msg-user">${input.value}</div>`;
+        chat.innerHTML += `<div class="message msg-user">${escapeHtml(input.value)}</div>`;
         input.value = "";
         chat.scrollTop = chat.scrollHeight;
 
@@ -1032,5 +1982,6 @@
     }
 
 </script>
+<script src="admin-console.js"></script>
 </body>
 </html>

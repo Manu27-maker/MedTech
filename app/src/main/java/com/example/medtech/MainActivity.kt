@@ -12,22 +12,35 @@ import android.os.Bundle
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationCompat
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewClientCompat
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import org.json.JSONObject
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private lateinit var googleSignInClient: GoogleSignInClient
+
+    private var pendingPermissionRequest: PermissionRequest? = null
+    @Volatile private var googleSignInInProgress = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -42,27 +55,110 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            pendingPermissionRequest?.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+        } else {
+            pendingPermissionRequest?.deny()
+            AlertDialog.Builder(this)
+                .setTitle("Camera Permission Needed")
+                .setMessage("Camera access is required to scan patient QR codes. You can enable it in Settings.")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+        pendingPermissionRequest = null
+    }
+
+    // ✅ NEW: Handles the result of the native Google account picker.
+    // The idToken is forwarded to the WebView, where the Firebase JS SDK
+    // completes the sign-in — the JS SDK keeps its own session, so a native
+    // FirebaseAuth sign-in would never be visible to the page (which does all
+    // of its Firestore reads/writes off `currentUser`).
+    private val googleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                .getResult(ApiException::class.java)
+            val idToken = account.idToken
+            if (idToken == null) {
+                googleSignInInProgress = false
+                notifyJs("googleSignInError", "No ID token returned from Google.")
+                return@registerForActivityResult
+            }
+            Log.i("MedTech", "Google sign-in produced an ID token, handing it to the WebView")
+            googleSignInInProgress = false
+            notifyJs("googleSignInIdToken", idToken)
+        } catch (e: ApiException) {
+            googleSignInInProgress = false
+            Log.e("MedTech", "Google sign-in failed, status code: ${e.statusCode}", e)
+            notifyJs("googleSignInError", "Google sign-in was cancelled or failed.")
+        }
+    }
+
+    // Sends a message back into the JS layer, e.g. to show an error the user can see
+    private fun notifyJs(eventName: String, message: String) {
+        runOnUiThread {
+            val safeEventName = JSONObject.quote(eventName)
+            val safeMessage = JSONObject.quote(message)
+            webView.evaluateJavascript(
+                "if (window.onNativeEvent) { window.onNativeEvent($safeEventName, $safeMessage); }",
+                null
+            )
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
+
+        // ✅ NEW: Configure Google Sign-In. requestIdToken needs your Firebase project's
+        // Web client ID — Firebase adds this to google-services.json automatically
+        // once Google sign-in is enabled, and getString(R.string.default_web_client_id)
+        // reads it from there.
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(getString(R.string.default_web_client_id))
+            .requestEmail()
+            .build()
+        googleSignInClient = GoogleSignIn.getClient(this, gso)
+
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        webView.settings.mediaPlaybackRequiresUserGesture = false
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
+        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
         webView.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                // ✅ FIX: wrapped in try/catch — malformed tel: URIs or missing
-                // dialer apps on some devices could otherwise crash the app.
-                if (url != null && url.startsWith("tel:")) {
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView.webViewClient = object : WebViewClientCompat() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                if (request.isForMainFrame && uri.scheme.equals("tel", ignoreCase = true)) {
                     return try {
-                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse(url))
+                        val intent = Intent(Intent.ACTION_DIAL, uri)
                         startActivity(intent)
                         true
                     } catch (e: Exception) {
-                        Log.e("MedTech", "Failed to open dialer for $url", e)
+                        Log.e("MedTech", "Failed to open dialer", e)
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("Unable to Dial")
                             .setMessage("Could not open the phone dialer. Please dial manually.")
@@ -71,7 +167,23 @@ class MainActivity : ComponentActivity() {
                         true
                     }
                 }
-                return false
+
+                val isAppAsset = uri.scheme.equals("https", ignoreCase = true) &&
+                    uri.host.equals("appassets.androidplatform.net", ignoreCase = true) &&
+                    uri.userInfo == null &&
+                    uri.path?.startsWith("/assets/") == true
+                if (isAppAsset) return false
+
+                if (request.isForMainFrame &&
+                    (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true))) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (e: Exception) {
+                        Log.w("MedTech", "No external app can open the requested web link", e)
+                    }
+                }
+                // Block all non-app origins from loading inside the bridge-enabled WebView.
+                return true
             }
         }
 
@@ -104,6 +216,32 @@ class MainActivity : ComponentActivity() {
                 }
                 return true
             }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val origin = request.origin
+                val isAppOrigin = origin.scheme.equals("https", ignoreCase = true) &&
+                    origin.host.equals("appassets.androidplatform.net", ignoreCase = true) &&
+                    origin.userInfo == null
+                if (!isAppOrigin) {
+                    request.deny()
+                    return
+                }
+
+                val wantsCamera = request.resources.any { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+                if (!wantsCamera) {
+                    request.deny()
+                    return
+                }
+
+                val cameraPermission = android.Manifest.permission.CAMERA
+                if (checkSelfPermission(cameraPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else {
+                    pendingPermissionRequest = request
+                    cameraPermissionLauncher.launch(cameraPermission)
+                }
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -113,7 +251,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        webView.loadUrl("file:///android_asset/medtech.html")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/medtech.html")
         setContentView(webView)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -123,10 +261,8 @@ class MainActivity : ComponentActivity() {
         })
     }
 
-    class WebAppInterface(private val mContext: Context) {
+    inner class WebAppInterface(private val mContext: Context) {
 
-        // ✅ FIX: try/catch so a failure here (e.g. NotificationManager issue)
-        // logs an error instead of crashing the WebView/app.
         @JavascriptInterface
         fun showNotification(title: String, message: String) {
             try {
@@ -140,7 +276,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // ✅ FIX: validates delayMinutes and wraps WorkManager enqueue in try/catch
         @JavascriptInterface
         fun scheduleNotification(title: String, body: String, delayMinutes: Int) {
             try {
@@ -168,15 +303,36 @@ class MainActivity : ComponentActivity() {
                 Log.e("MedTech", "scheduleNotification failed", e)
             }
         }
+
+        // ✅ NEW: Called from JS when the person taps "Sign in with Google"
+        @JavascriptInterface
+        fun signInWithGoogle() {
+            if (googleSignInInProgress) {
+                Log.w("MedTech", "signInWithGoogle called while already in progress, ignoring.")
+                return
+            }
+            googleSignInInProgress = true
+            runOnUiThread {
+                val signInIntent = googleSignInClient.signInIntent
+                googleSignInLauncher.launch(signInIntent)
+            }
+        }
+
+        // ✅ NEW: Called from JS on logout, so the native Google session
+        // is cleared too (otherwise the account picker silently re-selects
+        // the same account next time without asking).
+        @JavascriptInterface
+        fun signOutGoogle() {
+            runOnUiThread {
+                googleSignInClient.signOut()
+            }
+        }
     }
 
     class NotificationWorker(
         context: Context,
         params: WorkerParameters
     ) : Worker(context, params) {
-        // ✅ FIX: catch errors inside the worker itself.
-        // Returning Result.failure() (instead of letting it crash) tells
-        // WorkManager the job is done — it won't retry forever on a bad state.
         override fun doWork(): Result {
             return try {
                 val title = inputData.getString("title") ?: "MedTech Reminder"
@@ -191,8 +347,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        // ✅ FIX: try/catch around the actual notification build/post logic,
-        // since this is shared by both instant and scheduled paths.
         fun sendNotification(context: Context, title: String, message: String) {
             try {
                 val channelId = "medtech_notifications"
@@ -220,7 +374,6 @@ class MainActivity : ComponentActivity() {
 
                 notificationManager.notify(System.currentTimeMillis().toInt(), builder.build())
             } catch (e: SecurityException) {
-                // Happens if POST_NOTIFICATIONS permission was denied/revoked
                 Log.e("MedTech", "Notification permission not granted", e)
             } catch (e: Exception) {
                 Log.e("MedTech", "sendNotification failed", e)
