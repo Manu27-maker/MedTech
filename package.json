@@ -1,5 +1,8 @@
 {
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test:js": "node --test \"tests/js/**/*.test.mjs\"",
     "test:rules": "firebase emulators:exec --project demo-medtech --only firestore \"node --test tests/firestore.rules.test.cjs\""

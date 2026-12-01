@@ -1,31 +1,125 @@
-# MedTech
+# MedTech — Family Health Assistant 🏥
 
-Offline-first Android app for community health camps: a Kotlin `WebView` shell
-(`app/src/main/java/com/example/medtech/MainActivity.kt`) that hosts a bundled
-HTML/JS UI (`app/src/main/assets/medtech.html`) backed by Firebase Auth and
-Firestore.
+MedTech is an Android app that helps families manage everyone's health in one place — profiles, symptom guidance, vaccination tracking, checkup reminders, and one-tap emergency calling.
 
-## Requirements
+Built as a **WebView-based hybrid app**: a Kotlin shell hosts a single-page HTML/CSS/JS app, bridged to native Android features like notifications and phone dialing.
 
-- Node.js 24 (npm 11)
+---
+
+## ✨ Features
+
+- **Family Profiles** — Add and manage family members with name, age, and relation
+- **Symptom Checker** — Rule-based health guidance covering 30+ common symptoms and conditions (fever, headache, chest pain, etc.)
+- **Vaccination Tracker** — Age-based auto-suggested vaccines, plus custom entries with optional timed reminders
+- **Checkup Reminders** — Age-based checkup suggestions, plus custom reminders with notification scheduling
+- **Emergency Call** — One-tap dial to an emergency number, configurable in Settings (defaults to 108)
+- **Notifications** — Both instant and delayed reminders, scheduled reliably via WorkManager so they still fire even if the app is closed
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Language | Kotlin |
+| UI shell | `ComponentActivity` + `WebView` |
+| App UI | Single-page HTML/CSS/JS (`app/src/main/assets/medtech.html`) |
+| Data storage | `localStorage` (on-device, per app install) |
+| Native bridge | `AndroidBridge` JavaScript interface |
+| Scheduled notifications | `WorkManager` |
+| Min SDK | 24 |
+| Target SDK | 36 |
+
+---
+
+## 📱 How It Works
+
+The app is a single Kotlin `Activity` that loads `medtech.html` from the assets folder into a `WebView`. All UI, navigation, and app logic live in JavaScript; Kotlin only handles things JavaScript can't do on its own:
+
+- **Native notifications** — instant and scheduled (via `WorkManager`, so reminders survive the app being closed or killed)
+- **Phone dialing** — intercepts `tel:` links and opens the Android dialer
+- **Native dialogs** — JS `alert()`/`confirm()` calls are rendered as proper Android dialogs
+
+```
+JavaScript (medtech.html)
+        │
+        │  AndroidBridge.showNotification(title, message)
+        │  AndroidBridge.scheduleNotification(title, body, delayMinutes)
+        ▼
+Kotlin (MainActivity.kt / WebAppInterface)
+        │
+        ▼
+Android system (NotificationManager / WorkManager / Dialer)
+```
+
+---
+
+## 📂 Project Structure
+
+```
+MedTech/
+├── app/
+│   ├── src/main/
+│   │   ├── java/com/example/medtech/
+│   │   │   └── MainActivity.kt      # WebView shell + AndroidBridge + notifications
+│   │   └── assets/
+│   │       ├── medtech.html         # Full app UI, logic, and styling
+│   │       └── js/util.js           # Shared ES module helpers (escapeHtml, newId, clampInt)
+│   ├── src/test/java/               # JVM unit tests (JUnit 4 + Robolectric)
+│   └── build.gradle.kts
+├── tests/js/                        # Node test-runner tests for the web UI modules
+├── .github/workflows/ci.yml         # CI: JS tests, rules tests, Android lint/build
+├── gradle/
+├── build.gradle.kts
+├── settings.gradle.kts
+└── README.md
+```
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+- Android Studio (latest stable)
+- Android SDK 36
 - JDK 21
-- Android SDK with platform 36 (compile/target), min SDK 24
+- Node.js 24 (only for the JavaScript tests and Firestore rules tests)
+- A device or emulator running Android 7.0 (API 24) or higher
 
-## Repository layout
+### Setup
+1. Clone the repo
+   ```bash
+   git clone https://github.com/Manu27-maker/MedTech.git
+   ```
+2. Open the project in Android Studio
+3. Let Gradle sync
+4. Run on an emulator or physical device
 
-| Path | Purpose |
-| --- | --- |
-| `app/src/main/assets/` | Bundled web UI (`medtech.html`, `admin-console.js`, `js/`) |
-| `app/src/main/assets/js/` | Shared ES modules used by tests and the web UI (`util.js`) |
-| `app/src/test/java/` | JVM unit tests (JUnit 4 + Robolectric) |
-| `app/src/androidTest/java/` | Instrumented tests |
-| `tests/js/` | Node test-runner tests for the web UI modules |
-| `tests/firestore.rules.test.cjs` | Firestore security-rules tests (emulator) |
-| `.github/workflows/ci.yml` | CI: JS tests, rules tests, Android lint/build |
+No API keys or external services are required to run the app in its current form — all data is stored locally on-device.
 
-## Commands
+---
 
-Install JS tooling once:
+## ⚠️ Medical Disclaimer
+
+MedTech's Symptom Checker provides general health information only, based on simple rule-based logic. It is **not a substitute for professional medical advice, diagnosis, or treatment**. Always consult a qualified doctor for medical concerns. In an emergency, use the app's Emergency Call feature or contact local emergency services directly.
+
+---
+
+## 🗺️ Roadmap
+
+- [ ] Data export/import (JSON backup)
+- [ ] Firebase integration (Auth + Firestore)
+- [ ] Online patient registration
+- [ ] Doctor scheduling / appointment booking
+- [ ] Digital health records
+- [ ] Medicine inventory tracking
+- [ ] Multi-language support
+
+---
+
+## 🧪 Build & Test Commands
+
+Install the JavaScript tooling once:
 
 ```powershell
 npm ci
@@ -53,7 +147,9 @@ Build and test the Android app:
 
 `./gradlew` (no `.bat`) is used on macOS/Linux and in CI.
 
-## Shared web utilities
+---
+
+## 🧩 Shared Web Utilities
 
 `app/src/main/assets/js/util.js` is an ES module exporting:
 
@@ -66,7 +162,9 @@ Build and test the Android app:
 Because it is a module, load it from a `<script type="module">` block (or bundle
 it) rather than as a classic script.
 
-## CI
+---
+
+## 🤖 Continuous Integration
 
 `.github/workflows/ci.yml` runs three jobs on every push and pull request:
 
