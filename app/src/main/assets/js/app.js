@@ -319,6 +319,9 @@ function openTelFallback(number) {
 bridge.on('auth.google.idToken', (payload) => {
     if (payload && payload.idToken) completeGoogleSignIn(payload.idToken);
 });
+bridge.on('app.pause', () => {
+    if (typeof stopQrScanner === 'function') stopQrScanner();
+});
 
 window.onload = () => {
         checkDisclaimer();

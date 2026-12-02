@@ -20,6 +20,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import androidx.work.OneTimeWorkRequestBuilder
@@ -33,7 +36,9 @@ import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.example.medtech.web.AppBridgeActions
+import com.example.medtech.web.UrlAllowlist
 import com.example.medtech.web.WebBridge
+import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             WebView.setWebContentsDebuggingEnabled(true)
@@ -145,7 +151,49 @@ class MainActivity : ComponentActivity() {
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                val url = request.url.toString()
+                if (UrlAllowlist.isAppAsset(url)) {
+                    return assetLoader.shouldInterceptRequest(request.url)
+                }
+                if (UrlAllowlist.isAllowed(url)) return null
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    403,
+                    "Forbidden",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0))
+                )
+            }
+
+            @Suppress("DEPRECATION")
+            override fun onReceivedError(
+                view: WebView,
+                errorCode: Int,
+                description: String,
+                failingUrl: String
+            ) {
+                Log.e("MedTech", "WebView load failed: $errorCode $description")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Connection problem")
+                    .setMessage("MedTech could not load. Check your connection and try again.")
+                    .setPositiveButton("Retry") { _, _ -> view.reload() }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: android.webkit.RenderProcessGoneDetail
+            ): Boolean {
+                Log.e("MedTech", "WebView renderer gone (crashed=${detail.didCrash()})")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("MedTech needs to restart")
+                    .setMessage("The page stopped unexpectedly. Reopen it now?")
+                    .setPositiveButton("Reopen") { _, _ -> recreate() }
+                    .setNegativeButton("Close", null)
+                    .show()
+                return true
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -170,7 +218,7 @@ class MainActivity : ComponentActivity() {
                     uri.host.equals("appassets.androidplatform.net", ignoreCase = true) &&
                     uri.userInfo == null &&
                     uri.path?.startsWith("/assets/") == true
-                if (isAppAsset) return false
+                if (UrlAllowlist.isAppAsset(uri.toString())) return false
 
                 if (request.isForMainFrame &&
                     (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true))) {
@@ -251,6 +299,14 @@ class MainActivity : ComponentActivity() {
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/medtech.html")
         setContentView(webView)
+
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -354,6 +410,26 @@ class MainActivity : ComponentActivity() {
         }
         runOnUiThread { cameraPermissionLauncher.launch(permission) }
         return false
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (::webView.isInitialized) webView.onPause()
+        if (::bridge.isInitialized) bridge.emit("app.pause", JSONObject())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
+        if (::bridge.isInitialized) bridge.emit("app.resume", JSONObject())
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.loadUrl("about:blank")
+            webView.destroy()
+        }
+        super.onDestroy()
     }
 
     class NotificationWorker(
