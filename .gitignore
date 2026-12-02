@@ -16,3 +16,8 @@ firestore-debug.log
 .env
 *service-account*.json
 serviceAccountKey*.json
+
+# Signing secrets
+keystore.properties
+*.jks
+*.keystore

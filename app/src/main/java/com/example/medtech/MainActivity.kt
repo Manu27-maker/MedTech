@@ -178,7 +178,12 @@ class MainActivity : ComponentActivity() {
                 view: WebView,
                 detail: android.webkit.RenderProcessGoneDetail
             ): Boolean {
-                Log.e("MedTech", "WebView renderer gone (crashed=${detail.didCrash()})")
+                Log.e(
+                    "MedTech",
+                    "WebView renderer gone (crashed=" +
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail.didCrash() else false) +
+                        ")"
+                )
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("MedTech needs to restart")
                     .setMessage("The page stopped unexpectedly. Reopen it now?")
