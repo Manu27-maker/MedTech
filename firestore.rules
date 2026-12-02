@@ -25,7 +25,7 @@ function ownsCamp(campId) {
     }
 
     match /users/{uid}/patients/{patientId} {
-      allow read: if ownsUser(uid);
+      allow read: if ownsUser(uid) || isAdmin();
       allow create, update: if ownsUser(uid)
         && request.resource.data.patientId == patientId;
       allow delete: if ownsUser(uid);
@@ -44,6 +44,7 @@ function ownsCamp(campId) {
       // Listing is scoped to the caller's own camps; a query must filter by
     // createdBy, so other accounts' camp documents remain undiscoverable.
     allow list: if signedIn() && resource.data.createdBy == request.auth.uid;
+        allow get, list: if isAdmin();
       allow create: if signedIn()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.id == campId;
@@ -52,17 +53,18 @@ function ownsCamp(campId) {
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.id == campId;
       allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+        allow delete: if isAdmin();
 
       match /patients/{patientId} {
-        allow read: if ownsCamp(campId);
+        allow read: if ownsCamp(campId) || isAdmin();
         allow create, update: if ownsCamp(campId)
           && request.resource.data.patientId == patientId
           && request.resource.data.campId == campId;
-        allow delete: if ownsCamp(campId);
+        allow delete: if ownsCamp(campId) || isAdmin();
       }
 
       match /queue/{patientId} {
-        allow read: if ownsCamp(campId);
+        allow read: if ownsCamp(campId) || isAdmin();
         allow create: if ownsCamp(campId)
           && request.resource.data.patientId == patientId
           && request.resource.data.status == 'waiting';
@@ -72,14 +74,33 @@ function ownsCamp(campId) {
           && request.resource.data.tokenNumber == resource.data.tokenNumber
           && request.resource.data.status in ['waiting', 'in-consultation', 'completed', 'no-show']
         && validQueueTransition(resource.data.status, request.resource.data.status);
-        allow delete: if ownsCamp(campId);
+        allow delete: if ownsCamp(campId) || isAdmin();
       }
     }
 
-    // A trusted administrator claim grants full access to all paths, including
-    // future collections. All other unmatched paths remain denied.
-    match /{document=**} {
-      allow read, write: if isAdmin();
-    }
-  }
+    // Administrators have explicit, read-only access to personal records. Writes
+// stay with the record owner (or are performed by a trusted backend).
+match /users/{uid}/patients/{patientId} {
+allow read: if isAdmin();
+}
+
+// Collection-group admin reads (personal patient records across users).
+match /{path=**}/patients/{patientId} {
+allow read: if isAdmin();
+}
+
+// Best-effort, append-only audit trail. Only trusted admins may read it, and
+// no client may edit or delete an entry.
+match /auditLogs/{logId} {
+allow create: if isAdmin()
+&& request.resource.data.actorUid == request.auth.uid;
+allow read: if isAdmin();
+allow update, delete: if false;
+}
+
+// All other unmatched paths remain denied.
+match /{document=**} {
+allow read, write: if false;
+}
+}
 }

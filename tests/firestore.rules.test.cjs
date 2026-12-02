@@ -159,18 +159,39 @@ test('profile documents are readable by their owner but never client-writable', 
   }));
 });
 
-test('trusted admin claim can inspect and write across owners and otherwise denied paths', async () => {
-  const adminDb = testEnv.authenticatedContext('admin-user', { admin: true }).firestore();
-  await assertSucceeds(getDocs(collection(adminDb, 'camps')));
-  await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob')));
-  await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob', 'patients', 'patient-b')));
-  await assertSucceeds(getDocs(collectionGroup(adminDb, 'patients')));
-  await assertSucceeds(setDoc(doc(adminDb, 'users', 'bob', 'patients', 'admin-fix'), {
-    patientId: 'admin-fix', name: 'Admin correction'
-  }));
-  await assertSucceeds(setDoc(doc(adminDb, 'privateData', 'admin-created'), {
-    value: 'admin can access unmatched paths'
-  }));
+test('admin can read camps and personal records but not write arbitrary fields', async () => {
+    const adminDb = testEnv.authenticatedContext('admin-user', { admin: true }).firestore();
+    await assertSucceeds(getDocs(collection(adminDb, 'camps')));
+    await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob')));
+    await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob', 'patients', 'patient-b')));
+    await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob', 'queue', 'patient-b')));
+    await assertSucceeds(getDocs(collectionGroup(adminDb, 'patients')));
+    await assertFails(setDoc(doc(adminDb, 'users', 'bob', 'patients', 'admin-fix'), {
+        patientId: 'admin-fix', name: 'Admin correction'
+    }));
+    await assertFails(setDoc(doc(adminDb, 'privateData', 'admin-created'), {
+        value: 'admin cannot access unmatched paths'
+    }));
+});
+
+test('audit logs are append-only and admin-readable', async () => {
+    const adminDb = testEnv.authenticatedContext('admin-user', { admin: true }).firestore();
+    await assertSucceeds(setDoc(doc(adminDb, 'auditLogs', 'log-1'), {
+        actorUid: 'admin-user',
+        action: 'camp.delete',
+        targetPath: 'camps/camp-bob',
+        campId: 'camp-bob',
+        metadata: {},
+        timestamp: Date.now()
+    }));
+    await assertSucceeds(getDoc(doc(adminDb, 'auditLogs', 'log-1')));
+    await assertFails(updateDoc(doc(adminDb, 'auditLogs', 'log-1'), { action: 'tampered' }));
+    await assertFails(deleteDoc(doc(adminDb, 'auditLogs', 'log-1')));
+    const aliceDb = testEnv.authenticatedContext('alice').firestore();
+    await assertFails(getDoc(doc(aliceDb, 'auditLogs', 'log-1')));
+    await assertFails(setDoc(doc(aliceDb, 'auditLogs', 'forged'), {
+        actorUid: 'alice', action: 'forged', targetPath: '', campId: '', metadata: {}, timestamp: Date.now()
+    }));
 });
 
 test('unmatched paths stay denied to ordinary authenticated users', async () => {

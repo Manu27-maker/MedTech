@@ -25,7 +25,10 @@ import {
     writeBatch,
     query,
     where,
-    onSnapshot
+    onSnapshot,
+    orderBy,
+    limit,
+    startAfter
 } from "../vendor/firebase-bundle.js";
 
 const firebaseConfig = {
@@ -74,5 +77,8 @@ export const firebaseFns = {
     writeBatch,
     query,
     where,
-    onSnapshot
+    onSnapshot,
+    orderBy,
+    limit,
+    startAfter
 };

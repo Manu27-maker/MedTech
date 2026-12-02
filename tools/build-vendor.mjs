@@ -60,7 +60,8 @@ persistentMultipleTabManager,
 onSnapshot,
 runTransaction,
 orderBy,
-limit
+limit,
+startAfter
 } from 'firebase/firestore';
 `;
 
