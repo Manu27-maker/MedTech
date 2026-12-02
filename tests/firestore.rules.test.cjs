@@ -95,6 +95,28 @@ test('users can manage only personal patient documents under their own UID', asy
   }));
 });
 
+test('patient records accept demographics but reject unknown and overlong fields', async () => {
+    const aliceDb = testEnv.authenticatedContext('alice').firestore();
+    await assertSucceeds(setDoc(doc(aliceDb, 'users', 'alice', 'patients', 'family-dob'), {
+        patientId: 'family-dob', name: 'Asha', dob: '2025-01-15', sex: 'female',
+        pregnancyStatus: 'not-applicable', age: 0, schemaVersion: 3, updatedAt: Date.now()
+    }));
+    await assertSucceeds(setDoc(doc(aliceDb, 'users', 'alice', 'patients', 'family-dob'), {
+        patientId: 'family-dob', name: 'Asha', dob: '2025-01-15', sex: 'female', age: 1,
+        schemaVersion: 3, updatedAt: Date.now()
+    }));
+    await assertFails(setDoc(doc(aliceDb, 'users', 'alice', 'patients', 'family-unknown'), {
+        patientId: 'family-unknown', name: 'Asha', admin: true
+    }));
+    await assertFails(setDoc(doc(aliceDb, 'users', 'alice', 'patients', 'family-long'), {
+        patientId: 'family-long', name: 'x'.repeat(121)
+    }));
+    await assertFails(setDoc(doc(aliceDb, 'users', 'alice', 'patients', 'family-dob'), {
+        patientId: 'family-dob', name: 'Asha', dob: '2025-01-15', sex: 'female', age: 1,
+        schemaVersion: 3, updatedAt: Date.now(), extra: 'nope'
+    }));
+});
+
 test('camp creators can access their camp but cannot list all camps or change ownership', async () => {
   const aliceDb = testEnv.authenticatedContext('alice').firestore();
   await assertSucceeds(getDoc(doc(aliceDb, 'camps', 'camp-alice')));

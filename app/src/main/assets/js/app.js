@@ -3,7 +3,7 @@
     import { QRCode, Html5Qrcode } from '../vendor/qr-bundle.js';
 import { bridge, isBridgeTransportAvailable } from './bridge.js';
 import { setMembers, getMembers, setCurrentPatientId, getCurrentPatientId, getCurrentMember } from './state.js';
-import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination } from './patients.js';
+import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination, patientSchema, ageInMonths } from './patients.js';
 import { reminderSchema, vaccinationSchema, nextOccurrence } from './reminders.js';
 import { syncStatusFor, renderSyncBadge, watchPatients, watchCamp } from './sync.js';
 import { startCamp, endCamp, loadCampHistory, openCamp, validateActiveCamp } from './camps.js';
@@ -13,6 +13,7 @@ import { enqueuePatient, deleteQueueEntry, transition, watchQueue } from './queu
     setMembers((JSON.parse(localStorage.getItem('medtech_members')) || []).map(migrateLegacyItems));
 let members = getMembers();
     let activeCamp = JSON.parse(localStorage.getItem('active_camp')) || null;
+let editingPatientId = null;
     let html5QrScanner = null;
     let isSignupMode = false;
     let currentUser = null;
@@ -852,13 +853,20 @@ async function showCampSessionView() {
                         <h3 style="color:white; margin-bottom: 4px;">${escapeHtml(m.name)}</h3>
                         <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(m.relation)}</span>
                     </div>
-                    <span style="font-size: 18px; font-weight: 700; color: var(--accent-secondary);">${escapeHtml(m.age)}y</span>
+                    <span style="font-size: 18px; font-weight: 700; color: var(--accent-secondary);">${escapeHtml(ageLabel(m))}</span>
                 </div>
             `;
         });
     }
 
-    // ✅ FIX: basic input validation (name not empty, age in sane range)
+    function ageLabel(patient) {
+    const months = ageInMonths(patient);
+    if (months !== null && months < 24) return months + ' mo';
+    const age = months !== null ? Math.floor(months / 12) : Number(patient.age);
+    return (Number.isFinite(age) ? age : 0) + 'y';
+}
+
+// ✅ FIX: basic input validation (name not empty, age in sane range)
     function addMember(e) {
     if (activeCamp && activeCamp.readOnly) {
         alert('This past camp is read-only. Reopen it before adding patients.');
@@ -867,42 +875,87 @@ async function showCampSessionView() {
         e.preventDefault();
 
         const name = document.getElementById('mName').value.trim();
-        const ageVal = document.getElementById('mAge').value;
-        const age = parseInt(ageVal);
-        const relation = document.getElementById('mRelation').value.trim();
+const ageVal = document.getElementById('mAge').value;
+const age = parseInt(ageVal);
+const relation = document.getElementById('mRelation').value.trim();
+const dob = document.getElementById('mDob').value.trim();
+const sex = document.getElementById('mSex').value;
+const pregnancyStatus = document.getElementById('mPregnancyStatus').value;
 
-        if (!name) return alert("Please enter a name.");
-        if (isNaN(age) || age < 0 || age > 120) return alert("Please enter a valid age (0–120).");
-        if (!relation) return alert("Please enter a relation.");
+if (!name) return alert("Please enter a name.");
+if (!dob && (isNaN(age) || age < 0 || age > 120)) {
+return alert("Please enter a date of birth or a valid age (0–120).");
+}
+if (!relation) return alert("Please enter a relation.");
 
-        const newMember = {
-            patientId: generatePatientId(),
-            name: name,
-            age: age,
-            relation: relation,
-            campId: activeCamp ? activeCamp.id : null,
-            addedBy: currentUser ? currentUser.email : null,
-            reminders: [],
-            vaccinations: [],
-    schemaVersion: 2,
+const newMember = patientSchema({
+patientId: editingPatientId || generatePatientId(),
+name: name,
+age: isNaN(age) ? 0 : age,
+dob,
+sex,
+pregnancyStatus,
+relation: relation,
+campId: activeCamp ? activeCamp.id : null,
+addedBy: currentUser ? currentUser.email : null,
+reminders: [],
+vaccinations: []
+});
+
+    const wasEditing = Boolean(editingPatientId);
+    if (wasEditing) {
+    const existing = members.find((patient) => patient.patientId === editingPatientId) || {};
+    const updated = patientSchema({
+    ...existing,
+    ...newMember,
+    reminders: existing.reminders || [],
+    vaccinations: existing.vaccinations || [],
+    createdAt: existing.createdAt,
     updatedAt: Date.now()
-        };
-        members.push(newMember);
-        saveMembers();
-        savePatientToCloud(newMember);
-        if (activeCamp) {
-            activeCamp.patientCount = (activeCamp.patientCount || 0) + 1;
-            saveActiveCamp();
-            enqueuePatient(newMember).catch((err) => console.warn('Failed to enqueue patient:', err));
-        }
+    });
+    updateCurrentMember(updated);
+    savePatientToCloud(updated);
+    editingPatientId = null;
+    } else {
+    members.push(newMember);
+    saveMembers();
+    savePatientToCloud(newMember);
+    }
+    if (activeCamp && !wasEditing) {
+    activeCamp.patientCount = (activeCamp.patientCount || 0) + 1;
+    saveActiveCamp();
+    enqueuePatient(newMember).catch((err) => console.warn('Failed to enqueue patient:', err));
+    }
         document.getElementById('mName').value = "";
         document.getElementById('mAge').value = "";
         document.getElementById('mRelation').value = "";
+    document.getElementById('mDob').value = "";
+    document.getElementById('mSex').value = "";
+    document.getElementById('mPregnancyStatus').value = "";
+    document.getElementById('pregnancyGroup').style.display = 'none';
         renderDashboard();
         showScreen('dashboard');
     }
 
-    function openMember(patientId) {
+    function showEditMember(patientId) {
+    if (activeCamp && activeCamp.readOnly) {
+        alert('This past camp is read-only. Reopen it before editing patients.');
+        return;
+    }
+    const m = members.find((p) => p.patientId === patientId);
+    if (!m) return;
+    editingPatientId = m.patientId;
+    document.getElementById('mName').value = m.name || '';
+    document.getElementById('mAge').value = m.dob ? '' : (m.age || '');
+    document.getElementById('mDob').value = m.dob || '';
+    document.getElementById('mSex').value = m.sex || '';
+    document.getElementById('mPregnancyStatus').value = m.pregnancyStatus || '';
+    document.getElementById('mRelation').value = m.relation || '';
+    document.getElementById('pregnancyGroup').style.display = m.sex === 'female' ? '' : 'none';
+    showScreen('add-member', true);
+}
+
+function openMember(patientId) {
     const m = members.find((p) => p.patientId === patientId);
     if (!m) {
         setCurrentPatientId(null);
@@ -1495,6 +1548,7 @@ function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
         'add-member': (dataset, event) => addMember(event),
         'open-member': ({ patientId }) => openMember(patientId),
         'delete-member': () => deleteMember(),
+    'edit-member': () => showEditMember(getCurrentPatientId()),
         'save-emergency-number': () => saveEmergencyNumber(),
         'call-emergency': () => callEmergency(),
         // checkups

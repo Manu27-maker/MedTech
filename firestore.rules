@@ -24,10 +24,30 @@ function ownsCamp(campId) {
         && get(/databases/$(database)/documents/camps/$(campId)).data.createdBy == request.auth.uid;
     }
 
-    match /users/{uid}/patients/{patientId} {
+    function validPatient(data) {
+    return data.keys().hasOnly([
+        'patientId', 'patientName', 'campId', 'name', 'age', 'dob', 'sex',
+        'pregnancyStatus', 'relation', 'addedBy', 'phone', 'address', 'notes',
+        'doctorNotes', 'reminders', 'vaccinations', 'schemaVersion',
+        'createdAt', 'updatedAt'
+    ])
+    && data.patientId is string && data.patientId.size() <= 128
+    && data.name is string && data.name.size() <= 120
+    && (!data.keys().hasAny(['age']) || (data.age is number && data.age >= 0 && data.age <= 120))
+    && (!data.keys().hasAny(['dob']) || (data.dob is string && data.dob.size() <= 10))
+    && (!data.keys().hasAny(['sex']) || (data.sex is string && data.sex.size() <= 30))
+    && (!data.keys().hasAny(['pregnancyStatus']) || (data.pregnancyStatus is string && data.pregnancyStatus.size() <= 30))
+    && (!data.keys().hasAny(['relation']) || (data.relation is string && data.relation.size() <= 60))
+    && (!data.keys().hasAny(['phone']) || (data.phone is string && data.phone.size() <= 24))
+    && (!data.keys().hasAny(['address']) || (data.address is string && data.address.size() <= 240))
+    && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000));
+}
+
+match /users/{uid}/patients/{patientId} {
       allow read: if ownsUser(uid) || isAdmin();
       allow create, update: if ownsUser(uid)
-        && request.resource.data.patientId == patientId;
+        && request.resource.data.patientId == patientId
+    && validPatient(request.resource.data);
       allow delete: if ownsUser(uid);
     }
 
@@ -59,7 +79,8 @@ function ownsCamp(campId) {
         allow read: if ownsCamp(campId) || isAdmin();
         allow create, update: if ownsCamp(campId)
           && request.resource.data.patientId == patientId
-          && request.resource.data.campId == campId;
+          && request.resource.data.campId == campId
+        && validPatient(request.resource.data);
         allow delete: if ownsCamp(campId) || isAdmin();
       }
 

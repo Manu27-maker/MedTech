@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergePatients, deleteReminder, migrateLegacyItems } from '../../app/src/main/assets/js/patients.js';
+import { mergePatients, deleteReminder, migrateLegacyItems, patientSchema, ageInMonths } from '../../app/src/main/assets/js/patients.js';
 
 test('merge keeps local patient when it is newer', () => {
     const local = [{ patientId: 'p1', name: 'Local', updatedAt: 20 }];
@@ -34,5 +34,17 @@ test('legacy arrays gain stable ids', () => {
     assert.ok(migrated.vaccinations[0].id);
     assert.equal(migrated.customReminders, undefined);
     assert.equal(migrated.customVaccinations, undefined);
-    assert.equal(migrated.schemaVersion, 2);
+    assert.equal(migrated.schemaVersion, 3);
+});
+
+
+test('patientSchema keeps dob and optional sex', () => {
+    const patient = patientSchema({ name: 'Asha', dob: '2025-01-15', sex: 'female' });
+    assert.equal(patient.dob, '2025-01-15');
+    assert.equal(patient.sex, 'female');
+    assert.equal(patient.schemaVersion, 3);
+});
+
+test('ageInMonths handles infants', () => {
+    assert.equal(ageInMonths({ dob: '2025-01-01' }, new Date('2025-04-01').getTime()), 3);
 });
