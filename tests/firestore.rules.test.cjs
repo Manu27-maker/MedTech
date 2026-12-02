@@ -14,7 +14,9 @@ const {
   getDoc,
   getDocs,
   setDoc,
-  updateDoc
+  updateDoc,
+  query,
+  where
 } = require('firebase/firestore');
 
 const projectId = 'demo-medtech';
@@ -100,13 +102,20 @@ test('camp creators can access their camp but cannot list all camps or change ow
     id: 'camp-new', createdBy: 'alice', name: 'New Camp'
   }));
   await assertFails(getDoc(doc(aliceDb, 'camps', 'camp-bob')));
-  await assertFails(getDocs(collection(aliceDb, 'camps')));
+  await assertSucceeds(getDocs(query(collection(aliceDb, 'camps'), where('createdBy', '==', 'alice'))));
+    await assertFails(getDocs(collection(aliceDb, 'camps')));
   await assertFails(updateDoc(doc(aliceDb, 'camps', 'camp-alice'), {
     createdBy: 'bob'
   }));
   await assertFails(setDoc(doc(aliceDb, 'camps', 'camp-spoofed'), {
     id: 'camp-spoofed', createdBy: 'bob'
   }));
+});
+
+test('creator can list only their camps', async () => {
+    const aliceDb = testEnv.authenticatedContext('alice').firestore();
+    await assertSucceeds(getDocs(query(collection(aliceDb, 'camps'), where('createdBy', '==', 'alice'))));
+    await assertFails(getDocs(collection(aliceDb, 'camps')));
 });
 
 test('camp creators can manage their own patient and queue records only', async () => {

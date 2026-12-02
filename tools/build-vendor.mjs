@@ -57,7 +57,9 @@ persistentMultipleTabManager,
   writeBatch,
   query,
   where,
-onSnapshot
+onSnapshot,
+orderBy,
+limit
 } from 'firebase/firestore';
 `;
 

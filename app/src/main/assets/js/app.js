@@ -6,6 +6,7 @@ import { setMembers, getMembers, setCurrentPatientId, getCurrentPatientId, getCu
 import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination } from './patients.js';
 import { reminderSchema, vaccinationSchema } from './reminders.js';
 import { syncStatusFor, renderSyncBadge, watchPatients, watchQueue, watchCamp } from './sync.js';
+import { startCamp, endCamp, loadCampHistory, openCamp, validateActiveCamp } from './camps.js';
 
     // --- State ---
     setMembers((JSON.parse(localStorage.getItem('medtech_members')) || []).map(migrateLegacyItems));
@@ -154,6 +155,7 @@ function openTelFallback(number) {
             if (user) {
                 localStorage.setItem('medtech_members_uid', user.uid);
                 loadPatientsFromCloud();
+                validateStoredCamp();
                 loadUserClaims(user.uid, (claims) => {
                     userRole = claims.doctor ? 'doctor' : 'volunteer';
                     isAdminUser = claims.admin;
@@ -499,13 +501,15 @@ if (currentMember) {
 }
 
 function openQueueScreen() {
-        if (!activeCamp) {
-            alert("Start your own camp session first to use the consultation queue.");
-            return;
-        }
-        showScreen('queue-screen');
-        renderQueueScreen();
+    if (!activeCamp) {
+        alert("Start your own camp session first to use the consultation queue.");
+        return;
     }
+    if (activeCamp.readOnly) {
+        alert('This past camp is read-only.');
+        return;
+    }
+    showScreen('queue-screen');
 
     function renderQueueScreen() {
         const list = document.getElementById('queueList');
@@ -714,74 +718,37 @@ function openQueueScreen() {
         if (activeCamp) {
             bannerOn.style.display = 'block';
             bannerOff.style.display = 'none';
-            document.getElementById('campBannerName').innerText = activeCamp.name + ' • ' + (activeCamp.patientCount || 0) + ' registered';
+            document.getElementById('campBannerName').innerText = activeCamp.name + ' • ' + (activeCamp.patientCount || 0) + ' registered' + (activeCamp.readOnly ? ' • Read only' : '');
         } else {
             bannerOn.style.display = 'none';
             bannerOff.style.display = 'block';
         }
     }
 
-    function startCampSession() {
-        const name = document.getElementById('campName').value.trim();
-        const location = document.getElementById('campLocation').value.trim();
-        if (!name) return alert("Please enter a camp name.");
+    async function startCampSession() {
+    const name = document.getElementById('campName').value.trim();
+    const location = document.getElementById('campLocation').value.trim();
+    if (!name) return alert("Please enter a camp name.");
 
-        activeCamp = {
-            id: 'CAMP-' + Date.now(),
-            name: name,
-            location: location || 'Not specified',
-            date: new Date().toLocaleDateString(),
-            patientCount: 0,
-            createdBy: currentUser ? currentUser.uid : null,
-            createdByEmail: currentUser ? currentUser.email : null,
-            createdAt: Date.now()
-        };
-        document.getElementById('campName').value = "";
-        document.getElementById('campLocation').value = "";
-        saveActiveCamp().then((saved) => {
-            if (!saved) {
-                activeCamp = null;
-                localStorage.removeItem('active_camp');
-                renderCampBanner();
-                showCampSessionView();
-                alert("Couldn't save the camp. Check your connection and try again.");
-                return;
-            }
-            prepareCampForOffline(); // prefetch camp, patients, and queue for offline use
-            showCampSessionView();
-            showScreen('dashboard');
-        });
-    }
-
-    function watchActiveCamp() {
-    stopWatcher('camp');
-    if (!activeCamp) return;
-    campUnsubscribe = watchCamp(activeCamp.id, (camp, snapshot) => {
-        if (!camp) return;
-        activeCamp = { ...activeCamp, ...camp };
-        localStorage.setItem('active_camp', JSON.stringify(activeCamp));
-        renderCampBanner();
-        if (snapshot) renderSyncBadge(syncStatusFor(snapshot));
-    });
-}
-
-function prepareCampForOffline() {
-    if (!activeCamp || !firebaseReady || !currentUser) return;
-    watchActiveCamp();
-    loadPatientsFromCloud();
-    loadQueue(() => {});
-}
-
-function endCampSession() {
-        if (!confirm("End your private camp session? Its records remain saved and visible only to your account.")) return;
+    try {
+        await startCamp({ name, location });
+    } catch (err) {
+        console.warn('Failed to start camp:', err);
+        alert("Couldn't save the camp. Check your connection and try again.");
         activeCamp = null;
-        saveActiveCamp();
-        stopWatcher('camp');
-    loadPatientsFromCloud(); // reverts to the user's personal patient list
-        showScreen('dashboard');
+        localStorage.removeItem('active_camp');
+        renderCampBanner();
+        showCampSessionView();
+        return;
     }
+    document.getElementById('campName').value = "";
+    document.getElementById('campLocation').value = "";
+    prepareCampForOffline(); // prefetch camp, patients, and queue for offline use
+    showCampSessionView();
+    showScreen('dashboard');
+}
 
-    function showCampSessionView() {
+async function showCampSessionView() {
         const activeView = document.getElementById('campActiveView');
         const formView = document.getElementById('campFormView');
         if (activeCamp) {
@@ -861,6 +828,10 @@ function endCampSession() {
 
     // ✅ FIX: basic input validation (name not empty, age in sane range)
     function addMember(e) {
+    if (activeCamp && activeCamp.readOnly) {
+        alert('This past camp is read-only. Reopen it before adding patients.');
+        return;
+    }
         e.preventDefault();
 
         const name = document.getElementById('mName').value.trim();
@@ -1463,6 +1434,11 @@ function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
         'call-next-patient': ({ index }) => callNextPatient(Number(index)),
         'mark-patient-done': ({ index }) => markPatientDone(Number(index)),
         'render-analytics': () => renderAnalytics(),
+    // camp history
+    'open-camp-history': () => openCampHistoryScreen(),
+    'load-more-camps': () => renderCampHistory(false),
+    'open-past-camp': ({ campId }) => openPastCamp(campId),
+    'reopen-camp': ({ campId }) => reopenCamp(campId),
         // members
         'add-member': (dataset, event) => addMember(event),
         'open-member': ({ patientId }) => openMember(patientId),

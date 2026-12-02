@@ -123,6 +123,7 @@
                     <div id="viewCampCount" style="color:var(--accent-secondary); font-size:20px; font-weight:700;"></div>
                 </div>
                 <button class="btn-primary" style="background: var(--danger);" data-action="end-camp-session">Leave Camp Session</button>
+<button class="btn-secondary" style="margin-top:10px;" data-action="open-camp-history">Past camps</button>
             </div>
             <div id="campFormView">
                 <div class="form-group">
@@ -134,13 +135,27 @@
                     <input type="text" class="form-input" id="campLocation" placeholder="e.g. Community Hall, Kanakapura">
                 </div>
                 <button class="btn-primary" data-action="start-camp-session">Start New Camp Session</button>
+<button class="btn-secondary" style="margin-top:10px;" data-action="open-camp-history">Past camps</button>
 
                 <p style="font-size:13px; color:var(--text-secondary); margin-top:16px;">Camp records are private to their creator. Start your own camp to record patients.</p>
             </div>
         </div>
     </div>
 
-    <!-- QR SCAN SCREEN -->
+    <!-- CAMP HISTORY SCREEN -->
+<div class="screen" id="camp-history">
+    <div class="header">
+        <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
+        <h1>Past Camps</h1>
+        <div style="width: 24px;"></div>
+    </div>
+    <div class="content-scroll">
+        <div id="campHistoryList"></div>
+        <button id="campHistoryMore" class="btn-secondary" style="display:none; margin-top:12px;" data-action="load-more-camps">Load more</button>
+    </div>
+</div>
+
+<!-- QR SCAN SCREEN -->
     <div class="screen" id="scan-qr">
         <div class="header">
             <button class="nav-btn" data-action="close-scan-qr">←</button>

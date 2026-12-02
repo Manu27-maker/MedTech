@@ -35,7 +35,9 @@ service cloud.firestore {
     match /camps/{campId} {
       // Camp documents are not discoverable by other accounts.
       allow get: if signedIn() && resource.data.createdBy == request.auth.uid;
-      allow list: if false;
+      // Listing is scoped to the caller's own camps; a query must filter by
+    // createdBy, so other accounts' camp documents remain undiscoverable.
+    allow list: if signedIn() && resource.data.createdBy == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.id == campId;
