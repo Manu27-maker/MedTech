@@ -57,7 +57,7 @@
             </div>
             <div id="authError" style="color:var(--danger); font-size:13px; margin-bottom:10px; display:none;"></div>
 
-            <button class="btn-primary" id="authSubmitBtn" onclick="handleAuthSubmit()">Sign In</button>
+            <button class="btn-primary" id="authSubmitBtn" data-action="handle-auth-submit">Sign In</button>
 
             <div style="display:flex; align-items:center; gap:10px; margin:16px 0;">
                 <div style="flex:1; height:1px; background:var(--border);"></div>
@@ -65,11 +65,11 @@
                 <div style="flex:1; height:1px; background:var(--border);"></div>
             </div>
 
-            <button class="btn-primary" style="background:white; color:#1f1f1f; display:flex; align-items:center; justify-content:center; gap:10px;" onclick="handleGoogleSignIn()">
+            <button class="btn-primary" style="background:white; color:#1f1f1f; display:flex; align-items:center; justify-content:center; gap:10px;" data-action="handle-google-sign-in">
                 <span style="font-size:18px;">G</span> Sign in with Google
             </button>
 
-            <button class="btn-primary" style="background:transparent; border:1px solid var(--border); margin-top:10px;" onclick="toggleAuthMode()" id="authToggleBtn">
+            <button class="btn-primary" style="background:transparent; border:1px solid var(--border); margin-top:10px;" data-action="toggle-auth-mode" id="authToggleBtn">
                 Don't have an account? Sign Up
             </button>
         </div>
@@ -79,29 +79,29 @@
         <div class="header">
             <h1>My Family</h1>
             <div style="display:flex; gap:8px;">
-                <button class="nav-btn" style="font-size:18px;" onclick="openQueueScreen()">🩺</button>
-                <button class="nav-btn" style="font-size:18px;" onclick="openAnalyticsScreen()">📊</button>
-                <button class="nav-btn" style="font-size:20px;" onclick="showScreen('scan-qr'); startQrScanner();">📷</button>
-                <button class="nav-btn" id="adminConsoleBtn" style="font-size:14px; display:none;" onclick="openAdminConsole()">Admin</button>
-                <button class="nav-btn" onclick="openSettings()">⚙️</button>
-                <button class="nav-btn" style="font-size:18px;" onclick="handleLogout()">🚪</button>
+                <button class="nav-btn" style="font-size:18px;" data-action="open-queue-screen">🩺</button>
+                <button class="nav-btn" style="font-size:18px;" data-action="open-analytics-screen">📊</button>
+                <button class="nav-btn" style="font-size:20px;" data-action="open-scan-qr">📷</button>
+                <button class="nav-btn" id="adminConsoleBtn" style="font-size:14px; display:none;" data-action="open-admin-console">Admin</button>
+                <button class="nav-btn" data-action="open-settings">⚙️</button>
+                <button class="nav-btn" style="font-size:18px;" data-action="handle-logout">🚪</button>
             </div>
         </div>
-        <div id="campBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--accent-secondary); display:none; cursor:pointer;" onclick="showCampSessionView(); showScreen('camp-session');">
+        <div id="campBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--accent-secondary); display:none; cursor:pointer;" data-action="open-camp-session">
             <div style="font-size:12px; color:var(--text-secondary);">Active Camp</div>
             <div id="campBannerName" style="font-weight:600;"></div>
         </div>
-        <div id="noCampBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--text-secondary); cursor:pointer;" onclick="showCampSessionView(); showScreen('camp-session');">
+        <div id="noCampBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--text-secondary); cursor:pointer;" data-action="open-camp-session">
             <div style="font-size:13px; color:var(--text-secondary);">No active camp — tap to start one</div>
         </div>
         <div class="content-scroll" id="membersList"></div>
-        <button class="fab-add" onclick="showScreen('add-member')">+</button>
+        <button class="fab-add" data-action="show-screen" data-screen="add-member">+</button>
     </div>
 
     <!-- CAMP SESSION SCREEN -->
     <div class="screen" id="camp-session">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1>Camp Session</h1>
             <div style="width: 24px;"></div>
         </div>
@@ -123,7 +123,7 @@
                     <label class="form-label">Patients Registered</label>
                     <div id="viewCampCount" style="color:var(--accent-secondary); font-size:20px; font-weight:700;"></div>
                 </div>
-                <button class="btn-primary" style="background: var(--danger);" onclick="endCampSession()">Leave Camp Session</button>
+                <button class="btn-primary" style="background: var(--danger);" data-action="end-camp-session">Leave Camp Session</button>
             </div>
             <div id="campFormView">
                 <div class="form-group">
@@ -134,7 +134,7 @@
                     <label class="form-label">Location</label>
                     <input type="text" class="form-input" id="campLocation" placeholder="e.g. Community Hall, Kanakapura">
                 </div>
-                <button class="btn-primary" onclick="startCampSession()">Start New Camp Session</button>
+                <button class="btn-primary" data-action="start-camp-session">Start New Camp Session</button>
 
                 <p style="font-size:13px; color:var(--text-secondary); margin-top:16px;">Camp records are private to their creator. Start your own camp to record patients.</p>
             </div>
@@ -144,7 +144,7 @@
     <!-- QR SCAN SCREEN -->
     <div class="screen" id="scan-qr">
         <div class="header">
-            <button class="nav-btn" onclick="stopQrScanner(); showScreen('dashboard');">←</button>
+            <button class="nav-btn" data-action="close-scan-qr">←</button>
             <h1>Scan Patient QR</h1>
             <div style="width: 24px;"></div>
         </div>
@@ -159,22 +159,22 @@
     <!-- ADMIN CONSOLE: access gated by the trusted Firebase Auth admin claim -->
     <div class="screen" id="admin-console">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1>Admin Console</h1>
-            <button class="nav-btn" style="font-size:18px;" onclick="loadAdminCamps()">↻</button>
+            <button class="nav-btn" style="font-size:18px;" data-action="load-admin-camps">↻</button>
         </div>
         <div class="content-scroll">
             <p style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">Administrator access is sensitive. Review ownership and records before taking action.</p>
             <h3 style="margin-bottom:10px;">Camps</h3>
-            <input class="form-input" id="adminCampSearch" placeholder="Search name, location, ID, or owner" oninput="renderAdminCamps()">
+            <input class="form-input" id="adminCampSearch" placeholder="Search name, location, ID, or owner" data-input-action="render-admin-camps">
             <div id="adminCampStatus" style="font-size:13px; color:var(--text-secondary); margin:10px 0;"></div>
             <div id="adminCampsList"></div>
 
             <hr style="border:0; border-top:1px solid var(--border); margin:24px 0;">
             <h3 style="margin-bottom:8px;">Personal patient records</h3>
             <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Loads all users' personal records for administrative review.</p>
-            <button class="btn-primary" onclick="loadAdminPersonalPatients()">Load personal records</button>
-            <input class="form-input" id="adminPatientSearch" style="margin-top:12px;" placeholder="Search patient, ID, or account UID" oninput="renderAdminPersonalPatients()">
+            <button class="btn-primary" data-action="load-admin-personal-patients">Load personal records</button>
+            <input class="form-input" id="adminPatientSearch" style="margin-top:12px;" placeholder="Search patient, ID, or account UID" data-input-action="render-admin-personal-patients">
             <div id="adminPatientStatus" style="font-size:13px; color:var(--text-secondary); margin:10px 0;"></div>
             <div id="adminPersonalPatientsList"></div>
         </div>
@@ -182,14 +182,14 @@
 
     <div class="screen" id="admin-camp-detail">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('admin-console')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="admin-console">←</button>
             <h1>Camp Review</h1>
             <div style="width:24px;"></div>
         </div>
         <div class="content-scroll">
             <h2 id="adminCampTitle" style="margin-bottom:8px;"></h2>
             <div id="adminCampMeta" style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;"></div>
-            <button class="btn-primary" style="background:var(--danger);" onclick="deleteSelectedAdminCamp()">Permanently delete camp and records</button>
+            <button class="btn-primary" style="background:var(--danger);" data-action="delete-selected-admin-camp">Permanently delete camp and records</button>
             <div id="adminCampDetailStatus" style="font-size:13px; color:var(--text-secondary); margin:14px 0;"></div>
             <h3 style="margin:18px 0 10px;">Patient records</h3>
             <div id="adminCampPatients"></div>
@@ -201,9 +201,9 @@
     <!-- DOCTOR CONSULTATION QUEUE -->
     <div class="screen" id="queue-screen">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1>Consultation Queue</h1>
-            <button class="nav-btn" style="font-size:18px;" onclick="renderQueueScreen()">↻</button>
+            <button class="nav-btn" style="font-size:18px;" data-action="render-queue-screen">↻</button>
         </div>
         <div class="content-scroll" id="queueList"></div>
     </div>
@@ -211,9 +211,9 @@
     <!-- CAMP ANALYTICS -->
     <div class="screen" id="analytics-screen">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1>Camp Analytics</h1>
-            <button class="nav-btn" style="font-size:18px;" onclick="renderAnalytics()">↻</button>
+            <button class="nav-btn" style="font-size:18px;" data-action="render-analytics">↻</button>
         </div>
         <div class="content-scroll" id="analyticsContent"></div>
     </div>
@@ -221,7 +221,7 @@
     <!-- SETTINGS SCREEN -->
     <div class="screen" id="settings">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1>Settings</h1>
             <div style="width: 24px;"></div>
         </div>
@@ -233,18 +233,18 @@
                     This number is called from the Emergency screen. Default is 108 (India). Change it if you're in a different region or prefer a different contact.
                 </p>
             </div>
-            <button class="btn-primary" onclick="saveEmergencyNumber()">Save</button>
+            <button class="btn-primary" data-action="save-emergency-number">Save</button>
         </div>
     </div>
 
     <div class="screen" id="add-member">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1>Add Profile</h1>
             <div style="width: 24px;"></div>
         </div>
         <div class="content-scroll">
-            <form onsubmit="addMember(event)">
+            <form data-submit-action="add-member">
                 <div class="form-group">
                     <label class="form-label">Name</label>
                     <input type="text" class="form-input" id="mName" required>
@@ -264,9 +264,9 @@
 
     <div class="screen" id="member-hub">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('dashboard')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
             <h1 id="hubTitle">Member</h1>
-            <button class="nav-btn" style="color: var(--danger); font-size: 20px;" onclick="deleteMember()">🗑️</button>
+            <button class="nav-btn" style="color: var(--danger); font-size: 20px;" data-action="delete-member">🗑️</button>
         </div>
         <div class="content-scroll">
             <div style="text-align:center; margin-bottom:20px; padding:20px; background:var(--bg-card); border-radius:16px; border:1px solid var(--border);">
@@ -274,19 +274,19 @@
                 <div style="font-size:12px; color:var(--text-secondary);">Patient ID: <span id="hubPatientId"></span></div>
             </div>
             <div class="grid-menu">
-                <div class="menu-item" onclick="startAIChat()">
+                <div class="menu-item" data-action="start-ai-chat">
                     <div class="menu-icon">🩺</div>
                     <div class="menu-label">Symptom Checker</div>
                 </div>
-                <div class="menu-item" onclick="showVaccination()">
+                <div class="menu-item" data-action="show-vaccination">
                     <div class="menu-icon">💉</div>
                     <div class="menu-label">Vaccinations</div>
                 </div>
-                <div class="menu-item" onclick="showCheckups()">
+                <div class="menu-item" data-action="show-checkups">
                     <div class="menu-icon">📋</div>
                     <div class="menu-label">Check-ups</div>
                 </div>
-                <div class="menu-item" onclick="updateEmergencyScreen(); showScreen('emergency')" style="border-color: var(--danger);">
+                <div class="menu-item" data-action="open-emergency" style="border-color: var(--danger);">
                     <div class="menu-icon" style="font-size: 28px;">🚨</div>
                     <div class="menu-label" style="color: var(--danger);">Emergency</div>
                 </div>
@@ -296,32 +296,32 @@
 
     <div class="screen" id="ai-chat">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('member-hub')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="member-hub">←</button>
             <h1>Symptom Checker</h1>
             <div style="width: 24px;"></div>
         </div>
         <div class="chat-area" id="chatHistory"></div>
         <div class="chat-input-area">
-            <input type="text" class="chat-input" id="userMsg" placeholder="Describe symptoms..." onkeypress="handleEnter(event)">
-            <button class="send-btn" onclick="sendMessage()">➤</button>
+            <input type="text" class="chat-input" id="userMsg" placeholder="Describe symptoms..." data-key-action="handle-enter">
+            <button class="send-btn" data-action="send-message">➤</button>
         </div>
     </div>
 
     <!-- CHECKUP LIST VIEW -->
     <div class="screen" id="list-view">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('member-hub')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="member-hub">←</button>
             <h1 id="listTitle">Schedule</h1>
             <div style="width: 24px;"></div>
         </div>
         <div class="content-scroll" id="listContent"></div>
-        <button id="addReminderBtn" class="fab-add" style="display:none;" onclick="showAddReminderForm()">+</button>
+        <button id="addReminderBtn" class="fab-add" style="display:none;" data-action="show-add-reminder-form">+</button>
     </div>
 
     <!-- ADD CHECKUP REMINDER -->
     <div class="screen" id="add-reminder">
         <div class="header">
-            <button class="nav-btn" onclick="showCheckups()">←</button>
+            <button class="nav-btn" data-action="show-checkups">←</button>
             <h1>New Reminder</h1>
             <div style="width: 24px;"></div>
         </div>
@@ -338,25 +338,25 @@
                 <label class="form-label">Notify me in (minutes from now) — optional</label>
                 <input type="number" class="form-input" id="rNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour">
             </div>
-            <button class="btn-primary" onclick="saveCustomReminder()">Add Reminder</button>
+            <button class="btn-primary" data-action="save-custom-reminder">Add Reminder</button>
         </div>
     </div>
 
     <!-- VACCINATION LIST VIEW -->
     <div class="screen" id="vax-view">
         <div class="header">
-            <button class="nav-btn" onclick="showScreen('member-hub')">←</button>
+            <button class="nav-btn" data-action="show-screen" data-screen="member-hub">←</button>
             <h1>Vaccinations</h1>
             <div style="width: 24px;"></div>
         </div>
         <div class="content-scroll" id="vaxContent"></div>
-        <button class="fab-add" onclick="showAddVaxForm()">+</button>
+        <button class="fab-add" data-action="show-add-vax-form">+</button>
     </div>
 
     <!-- ADD VACCINATION REMINDER -->
     <div class="screen" id="add-vax">
         <div class="header">
-            <button class="nav-btn" onclick="showVaccination()">←</button>
+            <button class="nav-btn" data-action="show-vaccination">←</button>
             <h1>New Vaccination</h1>
             <div style="width: 24px;"></div>
         </div>
@@ -373,28 +373,32 @@
                 <label class="form-label">Notify me in (minutes from now) — optional</label>
                 <input type="number" class="form-input" id="vNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour">
             </div>
-            <button class="btn-primary" onclick="saveCustomVax()">Add Vaccination</button>
+            <button class="btn-primary" data-action="save-custom-vax">Add Vaccination</button>
         </div>
     </div>
 
     <!-- EMERGENCY SCREEN -->
     <div class="screen" id="emergency">
         <div class="header" style="background: var(--danger);">
-            <button class="nav-btn" style="color: white;" onclick="showScreen('member-hub')">←</button>
+            <button class="nav-btn" style="color: white;" data-action="show-screen" data-screen="member-hub">←</button>
             <h1 style="color: white; -webkit-text-fill-color: white;">EMERGENCY</h1>
             <div style="width: 24px;"></div>
         </div>
         <div class="content-scroll" style="text-align: center; padding-top: 40px;">
             <div style="font-size: 60px;">🚑</div>
             <h2 style="margin: 20px 0;">Immediate Help</h2>
-            <button id="emergencyCallBtn" onclick="callEmergency()" style="background: var(--danger); color: white; padding: 15px 40px; border-radius: 30px; border: none; font-size: 20px; font-weight: bold; display: inline-block; cursor: pointer;">Call 108</button>
+            <button id="emergencyCallBtn" data-action="call-emergency" style="background: var(--danger); color: white; padding: 15px 40px; border-radius: 30px; border: none; font-size: 20px; font-weight: bold; display: inline-block; cursor: pointer;">Call 108</button>
             <p style="margin-top: 30px; color: var(--text-secondary);">Only use for critical emergencies.</p>
         </div>
     </div>
 
 </div>
 
-<script src="js/app.js"></script>
-<script src="admin-console.js"></script>
+<!-- app.js is an ES module: its top-level functions are no longer globals, so all
+     handlers are declared as data-action attributes and dispatched by js/ui.js.
+     admin-console.js is a classic script that reads window.MedTech; deferring it
+     keeps it after the module in document order (both execute after parsing). -->
+<script type="module" src="js/app.js"></script>
+<script defer src="admin-console.js"></script>
 </body>
 </html>

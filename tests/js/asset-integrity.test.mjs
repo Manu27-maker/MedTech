@@ -15,3 +15,6 @@ test('html links bundled css and js', () => {
   assert.match(html, /href="css\/app\.css"/);
   assert.match(html, /src="js\/app\.js"/);
 });
+test('html has no inline event handlers', () => {
+  assert.equal(/\son[a-z]+\s*=/i.test(html), false);
+});

@@ -1,3 +1,6 @@
+    import { escapeHtml, newId, clampInt } from './util.js';
+    import { installActionDelegation, registerActions } from './ui.js';
+
     // --- State ---
     let members = JSON.parse(localStorage.getItem('medtech_members')) || [];
     let activeCamp = JSON.parse(localStorage.getItem('active_camp')) || null;
@@ -12,16 +15,6 @@
     let firebaseReady = false;
     let currentMemberIndex = -1;
     let currentListMode = 'checkup'; // 'checkup' or 'vax'
-
-    function escapeHtml(value) {
-        return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            '"': '&quot;',
-            "'": '&#39;'
-        })[char]);
-    }
 
     // --- DISCLAIMER ---
     function checkDisclaimer() {
@@ -98,7 +91,10 @@
     // --- Init ---
     // --- FIREBASE AUTH ---
     let hasResolvedAuthOnce = false;
-    window.addEventListener('firebase-ready', () => {
+    function initFirebaseAuth() {
+        // `firebase-ready` and the "SDK already loaded" check below can both
+        // run; only wire the auth listener once.
+        if (firebaseReady) return;
         firebaseReady = true;
         window.firebaseFns.onAuthStateChanged(window.firebaseAuth, (user) => {
             const cachedUid = localStorage.getItem('medtech_members_uid');
@@ -148,7 +144,12 @@
                 showScreen('auth-screen');
             }
         });
-    });
+    }
+    window.addEventListener('firebase-ready', initFirebaseAuth);
+    // firebase-init.js is declared earlier in the document, so its module graph
+    // can finish (and dispatch `firebase-ready`) before this module is
+    // evaluated. Wire auth up immediately when the bridge is already present.
+    if (window.firebaseFns && window.firebaseAuth) initFirebaseAuth();
 
     function toggleAuthMode() {
         isSignupMode = !isSignupMode;
@@ -471,9 +472,9 @@
                 const isDoctor = userRole === 'doctor';
                 let actionBtn = '';
                 if (isDoctor && entry.status === 'waiting') {
-                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" onclick="callNextPatient(${idx})">Call</button>`;
+                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" data-action="call-next-patient" data-index="${idx}">Call</button>`;
                 } else if (isDoctor && entry.status === 'in-consultation') {
-                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" onclick="markPatientDone(${idx})">Mark Done</button>`;
+                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" data-action="mark-patient-done" data-index="${idx}">Mark Done</button>`;
                 }
 
                 list.innerHTML += `
@@ -527,9 +528,9 @@
             const isDoctor = userRole === 'doctor';
             let actionBtn = '';
             if (isDoctor && entry.status === 'waiting') {
-                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" onclick="callNextPatient(${idx})">Call</button>`;
+                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" data-action="call-next-patient" data-index="${idx}">Call</button>`;
             } else if (isDoctor && entry.status === 'in-consultation') {
-                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" onclick="markPatientDone(${idx})">Mark Done</button>`;
+                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" data-action="mark-patient-done" data-index="${idx}">Mark Done</button>`;
             }
             list.innerHTML += `
                 <div class="list-item">
@@ -643,8 +644,7 @@
 
     // --- PATIENT ID GENERATION ---
     function generatePatientId() {
-        const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
-        return 'PT-' + Date.now().toString(36).toUpperCase() + '-' + rand;
+        return newId('PT').toUpperCase();
     }
 
     // --- CAMP SESSION ---
@@ -774,7 +774,7 @@
 
         members.forEach((m, idx) => {
             list.innerHTML += `
-                <div class="member-card" onclick="openMember(${idx})">
+                <div class="member-card" data-action="open-member" data-index="${idx}">
                     <div>
                         <h3 style="color:white; margin-bottom: 4px;">${escapeHtml(m.name)}</h3>
                         <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(m.relation)}</span>
@@ -886,7 +886,7 @@
                             <h4 style="color:white; margin-bottom:4px;">${escapeHtml(r.title)}</h4>
                             <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(r.freq)}</span>
                         </div>
-                        <button class="delete-btn" onclick="deleteCustomReminder(${idx})">🗑️</button>
+                        <button class="delete-btn" data-action="delete-custom-reminder" data-index="${idx}">🗑️</button>
                     </div>
                 `;
             });
@@ -923,7 +923,7 @@
     function saveCustomReminder() {
         const title = document.getElementById('rTitle').value.trim();
         const freq = document.getElementById('rFreq').value.trim();
-        const mins = parseInt(document.getElementById('rNotifyMins').value);
+        const mins = clampInt(document.getElementById('rNotifyMins').value, 0, Number.MAX_SAFE_INTEGER);
 
         if(!title) return alert("Please enter a title");
 
@@ -972,7 +972,7 @@
                             <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.title)}</h4>
                             <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(v.status)}</span>
                         </div>
-                        <button class="delete-btn" onclick="deleteCustomVax(${idx})">🗑️</button>
+                        <button class="delete-btn" data-action="delete-custom-vax" data-index="${idx}">🗑️</button>
                     </div>
                 `;
             });
@@ -1008,7 +1008,7 @@
     function saveCustomVax() {
         const title = document.getElementById('vTitle').value.trim();
         const status = document.getElementById('vStatus').value.trim();
-        const mins = parseInt(document.getElementById('vNotifyMins').value);
+        const mins = clampInt(document.getElementById('vNotifyMins').value, 0, Number.MAX_SAFE_INTEGER);
 
         if(!title) return alert("Please enter a vaccine name");
 
@@ -1289,3 +1289,128 @@
             chat.scrollTop = chat.scrollHeight;
         }, 800);
     }
+
+    // --- COMPOSITE SCREEN ACTIONS ---
+    // These used to be several calls inside one inline `onclick`; they stay
+    // together so the order of side effects is unchanged.
+    function openScanQrScreen() {
+        showScreen('scan-qr');
+        startQrScanner();
+    }
+
+    function closeScanQrScreen() {
+        stopQrScanner();
+        showScreen('dashboard');
+    }
+
+    function openCampSessionScreen() {
+        showCampSessionView();
+        showScreen('camp-session');
+    }
+
+    function openEmergency() {
+        updateEmergencyScreen();
+        showScreen('emergency');
+    }
+
+    // --- UI ACTION REGISTRY ---
+    // Every element in medtech.html declares `data-action` (or
+    // data-input/key/submit-action) instead of an inline handler. ui.js owns the
+    // delegated listeners; this map owns the behaviour.
+    export const actionHandlers = {
+        // auth
+        'handle-auth-submit': () => handleAuthSubmit(),
+        'handle-google-sign-in': () => handleGoogleSignIn(),
+        'toggle-auth-mode': () => toggleAuthMode(),
+        'handle-logout': () => handleLogout(),
+        // navigation
+        'show-screen': ({ screen }) => showScreen(screen),
+        'open-queue-screen': () => openQueueScreen(),
+        'open-analytics-screen': () => openAnalyticsScreen(),
+        'open-scan-qr': () => openScanQrScreen(),
+        'close-scan-qr': () => closeScanQrScreen(),
+        'open-settings': () => openSettings(),
+        'open-camp-session': () => openCampSessionScreen(),
+        'open-emergency': () => openEmergency(),
+        // camp session
+        'start-camp-session': () => startCampSession(),
+        'end-camp-session': () => endCampSession(),
+        // queue + analytics
+        'render-queue-screen': () => renderQueueScreen(),
+        'call-next-patient': ({ index }) => callNextPatient(Number(index)),
+        'mark-patient-done': ({ index }) => markPatientDone(Number(index)),
+        'render-analytics': () => renderAnalytics(),
+        // members
+        'add-member': (dataset, event) => addMember(event),
+        'open-member': ({ index }) => openMember(Number(index)),
+        'delete-member': () => deleteMember(),
+        'save-emergency-number': () => saveEmergencyNumber(),
+        'call-emergency': () => callEmergency(),
+        // checkups
+        'show-checkups': () => showCheckups(),
+        'show-add-reminder-form': () => showAddReminderForm(),
+        'save-custom-reminder': () => saveCustomReminder(),
+        'delete-custom-reminder': ({ index }) => deleteCustomReminder(Number(index)),
+        // vaccinations
+        'show-vaccination': () => showVaccination(),
+        'show-add-vax-form': () => showAddVaxForm(),
+        'save-custom-vax': () => saveCustomVax(),
+        'delete-custom-vax': ({ index }) => deleteCustomVax(Number(index)),
+        // symptom checker
+        'start-ai-chat': () => startAIChat(),
+        'send-message': () => sendMessage(),
+        'handle-enter': (dataset, event) => handleEnter(event),
+    };
+
+    registerActions(actionHandlers);
+    installActionDelegation();
+
+    // --- SHARED NAMESPACE ---
+    // The only global this module creates. `admin-console.js` is a classic
+    // (deferred) script, so it cannot see module-scoped bindings; everything it
+    // genuinely needs is reachable here. Mutable state is exposed as accessor
+    // properties so reads and writes stay on this module's live variables.
+    const MedTech = {};
+    Object.defineProperties(MedTech, {
+        currentUser: { enumerable: true, get: () => currentUser },
+        isAdminUser: { enumerable: true, get: () => isAdminUser },
+        adminCamps: {
+            enumerable: true,
+            get: () => adminCamps,
+            set: (value) => { adminCamps = value; },
+        },
+        selectedAdminCamp: {
+            enumerable: true,
+            get: () => selectedAdminCamp,
+            set: (value) => { selectedAdminCamp = value; },
+        },
+        adminPersonalPatients: {
+            enumerable: true,
+            get: () => adminPersonalPatients,
+            set: (value) => { adminPersonalPatients = value; },
+        },
+        activeCamp: {
+            enumerable: true,
+            get: () => activeCamp,
+            set: (value) => { activeCamp = value; },
+        },
+        members: {
+            enumerable: true,
+            get: () => members,
+            set: (value) => { members = value; },
+        },
+        currentMemberIndex: {
+            enumerable: true,
+            get: () => currentMemberIndex,
+            set: (value) => { currentMemberIndex = value; },
+        },
+    });
+    Object.assign(MedTech, {
+        escapeHtml,
+        showScreen,
+        renderCampBanner,
+        renderDashboard,
+        registerActions,
+    });
+    window.MedTech = MedTech;
+
