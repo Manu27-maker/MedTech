@@ -44,6 +44,9 @@ export {
 } from 'firebase/auth';
 export {
   getFirestore,
+initializeFirestore,
+persistentLocalCache,
+persistentMultipleTabManager,
   collection,
   collectionGroup,
   doc,
@@ -53,7 +56,8 @@ export {
   deleteDoc,
   writeBatch,
   query,
-  where
+  where,
+onSnapshot
 } from 'firebase/firestore';
 `;
 

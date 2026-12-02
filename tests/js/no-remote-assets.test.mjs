@@ -36,7 +36,7 @@ test('vendor bundles are committed as app assets', () => {
   ]) {
     assert.ok(existsSync(new URL(file, assetRoot)), file);
   }
-  const firebaseInit = readFileSync(new URL('js/firebase-init.js', assetRoot), 'utf8');
+  const firebaseInit = readFileSync(new URL('js/firebase.js', assetRoot), 'utf8');
   assert.match(firebaseInit, /from\s+["']\.\.\/vendor\/firebase-bundle\.js["']/);
   const app = readFileSync(new URL('js/app.js', assetRoot), 'utf8');
   assert.match(app, /from\s+["']\.\.\/vendor\/qr-bundle\.js["']/);

@@ -5,6 +5,7 @@ import { bridge, isBridgeTransportAvailable } from './bridge.js';
 import { setMembers, getMembers, setCurrentPatientId, getCurrentPatientId, getCurrentMember } from './state.js';
 import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination } from './patients.js';
 import { reminderSchema, vaccinationSchema } from './reminders.js';
+import { syncStatusFor, renderSyncBadge, watchPatients, watchQueue, watchCamp } from './sync.js';
 
     // --- State ---
     setMembers((JSON.parse(localStorage.getItem('medtech_members')) || []).map(migrateLegacyItems));
@@ -19,6 +20,15 @@ let members = getMembers();
     let selectedAdminCamp = null;
     let adminPersonalPatients = [];
     let firebaseReady = false;
+let patientsUnsubscribe = null;
+let queueUnsubscribe = null;
+let campUnsubscribe = null;
+
+function stopWatcher(name) {
+    if (name === 'patients' && patientsUnsubscribe) { patientsUnsubscribe(); patientsUnsubscribe = null; }
+    if (name === 'queue' && queueUnsubscribe) { queueUnsubscribe(); queueUnsubscribe = null; }
+    if (name === 'camp' && campUnsubscribe) { campUnsubscribe(); campUnsubscribe = null; }
+}
     setCurrentPatientId(null);
     let currentListMode = 'checkup'; // 'checkup' or 'vax'
 
@@ -405,26 +415,32 @@ if (currentMember) {
 
     // Loads either the creator's active camp patients or their own personal list.
     function loadPatientsFromCloud() {
-        if (!firebaseReady || !currentUser) return;
-        const { getDocs } = window.firebaseFns;
-        getDocs(patientCollectionRef())
-            .then((snapshot) => {
-                const cloudMembers = [];
-                snapshot.forEach((docSnap) => cloudMembers.push(docSnap.data()));
-                const merged = mergePatients(members, cloudMembers, {
-  authoritativeDelete: !(snapshot.metadata && snapshot.metadata.fromCache)
-});
-setMembers(merged);
-members = getMembers();
-                saveMembers();
-                renderDashboard();
-            })
-            .catch((err) => {
-                console.warn('Failed to load patients from cloud, using local data:', err);
-            });
-    }
+    if (!firebaseReady || !currentUser) return;
+    stopWatcher('patients');
+    const uid = currentUser.uid;
+    const campId = activeCamp ? activeCamp.id : null;
+    patientsUnsubscribe = watchPatients(uid, campId, (cloudMembers, snapshot, error) => {
+        if (error) {
+            console.warn('Failed to watch patients:', error);
+            renderSyncBadge('error');
+            return;
+        }
+        if (!cloudMembers || !snapshot) return;
+        const fromCache = !!(snapshot.metadata && snapshot.metadata.fromCache);
+        renderSyncBadge(syncStatusFor(snapshot));
+        if (fromCache && cloudMembers.length === 0) return;
+        const merged = mergePatients(members, cloudMembers, {
+            authoritativeDelete: !fromCache,
+            fromCache
+        });
+        setMembers(merged);
+        members = getMembers();
+        saveMembers();
+        renderDashboard();
+    });
+}
 
-    // --- FIRESTORE SYNC: CREATOR-ONLY CAMPS ---
+// --- FIRESTORE SYNC: CREATOR-ONLY CAMPS ---
     function saveCampToCloud(camp) {
         if (!firebaseReady || !currentUser) return Promise.resolve(false);
         const { doc, setDoc, collection } = window.firebaseFns;
@@ -465,25 +481,24 @@ members = getMembers();
     let queueEntries = []; // cache of last-loaded queue, for button lookups by index
 
     function loadQueue(callback) {
-        if (!firebaseReady || !currentUser || !activeCamp) {
-            callback([]);
+    if (!firebaseReady || !currentUser || !activeCamp) {
+        callback([]);
+        return;
+    }
+    stopWatcher('queue');
+    queueUnsubscribe = watchQueue(activeCamp.id, (entries, snapshot, error) => {
+        if (error) {
+            console.warn('Failed to watch queue:', error);
+            renderSyncBadge('error');
             return;
         }
-        const { getDocs } = window.firebaseFns;
-        getDocs(queueCollectionRef())
-            .then((snapshot) => {
-                const entries = [];
-                snapshot.forEach((docSnap) => entries.push(docSnap.data()));
-                entries.sort((a, b) => (a.tokenNumber || 0) - (b.tokenNumber || 0));
-                callback(entries);
-            })
-            .catch((err) => {
-                console.warn('Failed to load queue:', err);
-                callback([]);
-            });
-    }
+        if (!entries) return;
+        renderSyncBadge(syncStatusFor(snapshot));
+        callback(entries);
+    });
+}
 
-    function openQueueScreen() {
+function openQueueScreen() {
         if (!activeCamp) {
             alert("Start your own camp session first to use the consultation queue.");
             return;
@@ -732,17 +747,37 @@ members = getMembers();
                 alert("Couldn't save the camp. Check your connection and try again.");
                 return;
             }
-            loadPatientsFromCloud(); // the creator's new camp is empty
+            prepareCampForOffline(); // prefetch camp, patients, and queue for offline use
             showCampSessionView();
             showScreen('dashboard');
         });
     }
 
-    function endCampSession() {
+    function watchActiveCamp() {
+    stopWatcher('camp');
+    if (!activeCamp) return;
+    campUnsubscribe = watchCamp(activeCamp.id, (camp, snapshot) => {
+        if (!camp) return;
+        activeCamp = { ...activeCamp, ...camp };
+        localStorage.setItem('active_camp', JSON.stringify(activeCamp));
+        renderCampBanner();
+        if (snapshot) renderSyncBadge(syncStatusFor(snapshot));
+    });
+}
+
+function prepareCampForOffline() {
+    if (!activeCamp || !firebaseReady || !currentUser) return;
+    watchActiveCamp();
+    loadPatientsFromCloud();
+    loadQueue(() => {});
+}
+
+function endCampSession() {
         if (!confirm("End your private camp session? Its records remain saved and visible only to your account.")) return;
         activeCamp = null;
         saveActiveCamp();
-        loadPatientsFromCloud(); // reverts to the user's personal patient list
+        stopWatcher('camp');
+    loadPatientsFromCloud(); // reverts to the user's personal patient list
         showScreen('dashboard');
     }
 
@@ -1501,4 +1536,14 @@ function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
         registerActions,
     });
     window.MedTech = MedTech;
+
+// --- CONNECTIVITY / SYNC BADGE ---
+function renderConnectivity() {
+    const banner = document.getElementById('offlineBanner');
+    if (banner) banner.style.display = navigator.onLine ? 'none' : 'block';
+    if (!navigator.onLine) renderSyncBadge('offline');
+}
+window.addEventListener('online', renderConnectivity);
+window.addEventListener('offline', renderConnectivity);
+renderConnectivity();
 
