@@ -727,7 +727,7 @@
     // --- QR SCANNING (find patient by scanned Patient ID) ---
     function startQrScanner() {
         if (typeof Html5Qrcode === 'undefined') {
-            alert("QR scanner unavailable — no internet connection to load the scanner library.");
+            alert("Scanner unavailable.");
             showScreen('dashboard');
             return;
         }
@@ -842,18 +842,41 @@
 
     function renderPatientQr(patientId) {
         const qrContainer = document.getElementById('hubQrCode');
-        const canvas = document.getElementById('hubQrCanvas');
-        if (canvas && typeof QRCode !== 'undefined' && typeof QRCode.toCanvas === 'function') {
-            QRCode.toCanvas(canvas, patientId, {
-                width: 140,
-                margin: 1,
-                color: { dark: "#0f172a", light: "#f8fafc" }
-            }).catch((err) => {
-                console.warn('Failed to render patient QR code:', err);
-            });
-        } else {
-            qrContainer.innerHTML = `<span style="color:var(--text-secondary); font-size:12px;">QR unavailable (offline)</span>`;
+        qrContainer.innerHTML = "";
+
+        if (typeof QRCode === 'undefined' || typeof QRCode.toCanvas !== 'function') {
+            renderQrUnavailable(qrContainer);
+            return;
         }
+
+        // Create a fresh canvas for every render: a failed toCanvas() call must
+        // not leave a dead canvas that later patients would reuse.
+        const canvas = document.createElement('canvas');
+        canvas.id = 'hubQrCanvas';
+        canvas.width = 140;
+        canvas.height = 140;
+        canvas.setAttribute('aria-label', 'Patient QR code');
+        qrContainer.appendChild(canvas);
+
+        QRCode.toCanvas(canvas, patientId, {
+            width: 140,
+            margin: 1,
+            color: { dark: "#0f172a", light: "#f8fafc" }
+        }).catch((err) => {
+            console.warn('Failed to render patient QR code:', err);
+            if (!canvas.isConnected) return; // a newer render already replaced it
+            qrContainer.innerHTML = "";
+            renderQrUnavailable(qrContainer);
+        });
+    }
+
+    function renderQrUnavailable(container) {
+        const fallback = document.createElement('span');
+        fallback.id = 'hubQrFallback';
+        fallback.style.color = 'var(--text-secondary)';
+        fallback.style.fontSize = '12px';
+        fallback.innerText = 'QR unavailable';
+        container.appendChild(fallback);
     }
 
     function deleteMember() {

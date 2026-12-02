@@ -17,8 +17,14 @@ const files = [
 test('no remote scripts, styles, or fonts', () => {
   for (const file of files) {
     const text = readFileSync(new URL(file, assetRoot), 'utf8');
-    assert.equal(/(src|href)=["']https?:\/\//i.test(text), false, file);
-    assert.equal(/@import\s+url\(["']?https?:/i.test(text), false, file);
+    assert.equal(/(src|href)=["']https?:\/\//i.test(text), false, `${file}: remote src/href`);
+    assert.equal(/\bsrcset\s*=\s*["'][^"']*https?:\/\//i.test(text), false, `${file}: remote srcset`);
+    assert.equal(/@import\s+url\(["']?https?:/i.test(text), false, `${file}: remote @import url`);
+    assert.equal(/@import\s+["']https?:/i.test(text), false, `${file}: remote @import`);
+    assert.equal(/url\(\s*["']?https?:/i.test(text), false, `${file}: remote css url()`);
+    assert.equal(/from\s*["']https?:/i.test(text), false, `${file}: remote ESM import`);
+    assert.equal(/import\s*["']https?:/i.test(text), false, `${file}: remote side-effect import`);
+    assert.equal(/import\s*\(\s*["']https?:/i.test(text), false, `${file}: remote dynamic import`);
   }
 });
 
@@ -59,6 +65,13 @@ test('CSP restricts scripts to same-origin without inline or eval', () => {
   assert.equal(scriptSrc.includes("'unsafe-inline'"), false, 'script-src must not allow unsafe-inline');
   assert.equal(scriptSrc.includes("'unsafe-eval'"), false, 'script-src must not allow unsafe-eval');
   assert.equal(scriptSrc.includes('*'), false, 'script-src must not use a wildcard');
+  for (const token of scriptSrc) {
+    assert.match(
+      token,
+      /^'(self|none|strict-dynamic|unsafe-hashes|wasm-unsafe-eval|report-sample|inline-speculation-rules)'$/,
+      `script-src token must be 'self' or a quoted keyword, got: ${token}`
+    );
+  }
 });
 
 test('CSP allows the Firebase endpoints used by the app', () => {
