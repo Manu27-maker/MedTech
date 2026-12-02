@@ -125,7 +125,7 @@ test('camp creators can manage their own patient and queue records only', async 
     patientId: 'patient-new', campId: 'camp-alice', name: 'New Camp Patient'
   }));
   await assertSucceeds(updateDoc(doc(aliceDb, 'camps', 'camp-alice', 'queue', 'patient-a'), {
-    status: 'completed'
+    status: 'in-consultation'
   }));
   await assertFails(getDoc(doc(aliceDb, 'camps', 'camp-bob', 'patients', 'patient-b')));
   await assertFails(setDoc(doc(aliceDb, 'camps', 'camp-alice', 'patients', 'wrong-camp'), {
@@ -134,6 +134,19 @@ test('camp creators can manage their own patient and queue records only', async 
   await assertFails(updateDoc(doc(aliceDb, 'camps', 'camp-alice', 'queue', 'patient-a'), {
     patientName: 'Changed Identity'
   }));
+});
+
+test('queue transitions are enforced by rules', async () => {
+    const aliceDb = testEnv.authenticatedContext('alice').firestore();
+    await assertSucceeds(updateDoc(doc(aliceDb, 'camps', 'camp-alice', 'queue', 'patient-a'), {
+        status: 'no-show'
+    }));
+    await assertFails(updateDoc(doc(aliceDb, 'camps', 'camp-alice', 'queue', 'patient-a'), {
+        status: 'completed'
+    }));
+    await assertSucceeds(updateDoc(doc(aliceDb, 'camps', 'camp-alice', 'queue', 'patient-a'), {
+        status: 'waiting'
+    }));
 });
 
 test('profile documents are readable by their owner but never client-writable', async () => {

@@ -58,6 +58,7 @@ persistentMultipleTabManager,
   query,
   where,
 onSnapshot,
+runTransaction,
 orderBy,
 limit
 } from 'firebase/firestore';

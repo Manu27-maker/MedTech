@@ -5,8 +5,9 @@ import { bridge, isBridgeTransportAvailable } from './bridge.js';
 import { setMembers, getMembers, setCurrentPatientId, getCurrentPatientId, getCurrentMember } from './state.js';
 import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination } from './patients.js';
 import { reminderSchema, vaccinationSchema } from './reminders.js';
-import { syncStatusFor, renderSyncBadge, watchPatients, watchQueue, watchCamp } from './sync.js';
+import { syncStatusFor, renderSyncBadge, watchPatients, watchCamp } from './sync.js';
 import { startCamp, endCamp, loadCampHistory, openCamp, validateActiveCamp } from './camps.js';
+import { enqueuePatient, deleteQueueEntry, transition, watchQueue } from './queue.js';
 
     // --- State ---
     setMembers((JSON.parse(localStorage.getItem('medtech_members')) || []).map(migrateLegacyItems));
@@ -460,26 +461,6 @@ if (currentMember) {
         return collection(window.firebaseDb, 'camps', activeCamp.id, 'queue');
     }
 
-    function enqueuePatient(member) {
-        if (!firebaseReady || !currentUser || !activeCamp) return;
-        const { doc, setDoc } = window.firebaseFns;
-        const tokenNumber = (activeCamp.patientCount || 1); // simple running count as token
-        const entry = {
-            patientId: member.patientId,
-            patientName: member.name,
-            tokenNumber: tokenNumber,
-            status: 'waiting', // waiting -> in-consultation -> completed
-            checkedInAt: Date.now(),
-            calledAt: null,
-            completedAt: null,
-            doctorNotes: ''
-        };
-        const ref = doc(queueCollectionRef(), member.patientId);
-        setDoc(ref, entry).catch((err) => {
-            console.warn('Failed to add patient to queue:', err);
-        });
-    }
-
     let queueEntries = []; // cache of last-loaded queue, for button lookups by index
 
     function loadQueue(callback) {
@@ -511,98 +492,102 @@ function openQueueScreen() {
     }
     showScreen('queue-screen');
 
-    function renderQueueScreen() {
-        const list = document.getElementById('queueList');
-        list.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">Loading queue...</p>`;
-
-        loadQueue((entries) => {
-            queueEntries = entries;
-            if (entries.length === 0) {
-                list.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">No patients in the queue yet.</p>`;
-                return;
-            }
-
-            const statusLabel = { waiting: 'Waiting', 'in-consultation': 'In Consultation', completed: 'Completed' };
-            const statusColor = { waiting: 'var(--text-secondary)', 'in-consultation': 'var(--accent-secondary)', completed: 'var(--success)' };
-
-            list.innerHTML = "";
-            entries.forEach((entry, idx) => {
-                const isDoctor = userRole === 'doctor';
-                let actionBtn = '';
-                if (isDoctor && entry.status === 'waiting') {
-                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" data-action="call-next-patient" data-index="${idx}">Call</button>`;
-                } else if (isDoctor && entry.status === 'in-consultation') {
-                    actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" data-action="mark-patient-done" data-index="${idx}">Mark Done</button>`;
-                }
-
-                list.innerHTML += `
-                    <div class="list-item">
-                        <div>
-                            <h4 style="color:white; margin-bottom:4px;">Token ${escapeHtml(entry.tokenNumber)} — ${escapeHtml(entry.patientName)}</h4>
-                            <span style="font-size:12px; color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
-                        </div>
-                        ${actionBtn}
-                    </div>
-                `;
-            });
-        });
+    function queueActions(entry, idx) {
+    if (userRole !== 'doctor') return '';
+    const buttons = [];
+    if (entry.status === 'waiting') {
+        buttons.push(`<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" data-action="call-next-patient" data-index="${idx}">Call</button>`);
+        buttons.push(`<button class="btn-secondary" style="margin:0; padding:8px 12px; font-size:13px; width:auto;" data-action="mark-patient-no-show" data-index="${idx}">No-show</button>`);
+    } else if (entry.status === 'in-consultation') {
+        buttons.push(`<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" data-action="mark-patient-done" data-index="${idx}">Done</button>`);
+        buttons.push(`<button class="btn-secondary" style="margin:0; padding:8px 12px; font-size:13px; width:auto;" data-action="mark-patient-no-show" data-index="${idx}">No-show</button>`);
+    } else if (entry.status === 'no-show') {
+        buttons.push(`<button class="btn-secondary" style="margin:0; padding:8px 12px; font-size:13px; width:auto;" data-action="recall-patient" data-index="${idx}">Recall</button>`);
     }
+    return buttons.join(' ');
+}
 
-    function updateQueueEntry(patientId, updates) {
-        if (!firebaseReady || !currentUser || !activeCamp) return;
-        const { doc, setDoc } = window.firebaseFns;
-        const ref = doc(queueCollectionRef(), patientId);
-        setDoc(ref, updates, { merge: true }).catch((err) => {
-            console.warn('Failed to update queue entry:', err);
-        });
+function renderQueueList(entries) {
+    const list = document.getElementById('queueList');
+    if (entries.length === 0) {
+        list.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">No patients in the queue yet.</p>`;
+        return;
     }
+    const statusLabel = { waiting: 'Waiting', 'in-consultation': 'In Consultation', completed: 'Completed', 'no-show': 'No-show' };
+    const statusColor = { waiting: 'var(--text-secondary)', 'in-consultation': 'var(--accent-secondary)', completed: 'var(--success)', 'no-show': 'var(--danger)' };
+    list.innerHTML = "";
+    entries.forEach((entry, idx) => {
+        list.innerHTML += `
+        <div class="list-item">
+            <div>
+                <h4 style="color:white; margin-bottom:4px;">Token ${escapeHtml(entry.tokenNumber)} — ${escapeHtml(entry.patientName)}</h4>
+                <span style="font-size:12px; color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${queueActions(entry, idx)}</div>
+        </div>
+        `;
+    });
+}
 
-    function callNextPatient(idx) {
-        const entry = queueEntries[idx];
-        if (!entry) return;
-        updateQueueEntry(entry.patientId, { status: 'in-consultation', calledAt: Date.now() });
-        entry.status = 'in-consultation'; // optimistic local update
-        renderQueueScreenFromCache();
+function renderQueueScreen() {
+    const list = document.getElementById('queueList');
+    list.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">Loading queue...</p>`;
+    loadQueue((entries) => {
+        queueEntries = entries;
+        renderQueueList(entries);
+    });
+}
+
+function updateQueueEntry(patientId, updates) {
+    if (!firebaseReady || !currentUser || !activeCamp) return;
+    const { doc, setDoc } = window.firebaseFns;
+    const ref = doc(queueCollectionRef(), patientId);
+    setDoc(ref, updates, { merge: true }).catch((err) => {
+        console.warn('Failed to update queue entry:', err);
+    });
+}
+
+function applyQueueTransition(idx, nextStatus, extra = {}) {
+    const entry = queueEntries[idx];
+    if (!entry) return;
+    let updated;
+    try {
+        updated = transition(entry, nextStatus);
+    } catch (err) {
+        alert('That queue change is not allowed.');
+        return;
     }
+    Object.assign(entry, updated, extra);
+    updateQueueEntry(entry.patientId, {
+        status: entry.status,
+        statusHistory: entry.statusHistory,
+        updatedAt: entry.updatedAt,
+        ...extra
+    });
+    renderQueueScreenFromCache();
+}
 
-    function markPatientDone(idx) {
-        const entry = queueEntries[idx];
-        if (!entry) return;
-        updateQueueEntry(entry.patientId, { status: 'completed', completedAt: Date.now() });
-        entry.status = 'completed';
-        renderQueueScreenFromCache();
-    }
+function callNextPatient(idx) {
+    applyQueueTransition(idx, 'in-consultation', { calledAt: Date.now() });
+}
 
-    // Re-renders using the already-loaded queueEntries cache (avoids a full
-    // reload + flicker right after a doctor action; a fresh load still happens
-    // next time the screen is opened).
-    function renderQueueScreenFromCache() {
-        const list = document.getElementById('queueList');
-        const statusLabel = { waiting: 'Waiting', 'in-consultation': 'In Consultation', completed: 'Completed' };
-        const statusColor = { waiting: 'var(--text-secondary)', 'in-consultation': 'var(--accent-secondary)', completed: 'var(--success)' };
+function markPatientDone(idx) {
+    applyQueueTransition(idx, 'completed', { completedAt: Date.now() });
+}
 
-        list.innerHTML = "";
-        queueEntries.forEach((entry, idx) => {
-            const isDoctor = userRole === 'doctor';
-            let actionBtn = '';
-            if (isDoctor && entry.status === 'waiting') {
-                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto;" data-action="call-next-patient" data-index="${idx}">Call</button>`;
-            } else if (isDoctor && entry.status === 'in-consultation') {
-                actionBtn = `<button class="btn-primary" style="margin:0; padding:8px 14px; font-size:13px; width:auto; background:var(--success);" data-action="mark-patient-done" data-index="${idx}">Mark Done</button>`;
-            }
-            list.innerHTML += `
-                <div class="list-item">
-                    <div>
-                        <h4 style="color:white; margin-bottom:4px;">Token ${escapeHtml(entry.tokenNumber)} — ${escapeHtml(entry.patientName)}</h4>
-                        <span style="font-size:12px; color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
-                    </div>
-                    ${actionBtn}
-                </div>
-            `;
-        });
-    }
+function markPatientNoShow(idx) {
+    applyQueueTransition(idx, 'no-show');
+}
 
-    // --- CAMP ANALYTICS ---
+function recallPatient(idx) {
+    applyQueueTransition(idx, 'waiting');
+}
+
+function renderQueueScreenFromCache() {
+    renderQueueList(queueEntries);
+}
+
+// --- CAMP ANALYTICS ---
     // Computed client-side from data already in Firestore (patients + queue) —
     // no new writes, no stored "analytics" documents to keep in sync.
     function openAnalyticsScreen() {
@@ -861,7 +846,7 @@ async function showCampSessionView() {
         if (activeCamp) {
             activeCamp.patientCount = (activeCamp.patientCount || 0) + 1;
             saveActiveCamp();
-            enqueuePatient(newMember); // auto check-in to the doctor's queue
+            enqueuePatient(newMember).catch((err) => console.warn('Failed to enqueue patient:', err));
         }
         document.getElementById('mName').value = "";
         document.getElementById('mAge').value = "";
@@ -942,7 +927,10 @@ function renderPatientQr(patientId) {
     members = getMembers();
     setCurrentPatientId(null);
     saveMembers();
-    if (deletedPatientId) deletePatientFromCloud(deletedPatientId);
+    if (deletedPatientId) {
+        deletePatientFromCloud(deletedPatientId);
+        deleteQueueEntry(deletedPatientId).catch((err) => console.warn('Failed to remove queue entry:', err));
+    }
     renderDashboard();
     showScreen('dashboard');
 }
@@ -1433,6 +1421,8 @@ function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
         'render-queue-screen': () => renderQueueScreen(),
         'call-next-patient': ({ index }) => callNextPatient(Number(index)),
         'mark-patient-done': ({ index }) => markPatientDone(Number(index)),
+    'mark-patient-no-show': ({ index }) => markPatientNoShow(Number(index)),
+    'recall-patient': ({ index }) => recallPatient(Number(index)),
         'render-analytics': () => renderAnalytics(),
     // camp history
     'open-camp-history': () => openCampHistoryScreen(),

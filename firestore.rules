@@ -13,7 +13,13 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    function ownsCamp(campId) {
+    function validQueueTransition(oldStatus, newStatus) {
+    return (oldStatus == 'waiting' && newStatus in ['in-consultation', 'no-show'])
+        || (oldStatus == 'in-consultation' && newStatus in ['completed', 'no-show'])
+        || (oldStatus == 'no-show' && newStatus == 'waiting');
+}
+
+function ownsCamp(campId) {
       return signedIn()
         && get(/databases/$(database)/documents/camps/$(campId)).data.createdBy == request.auth.uid;
     }
@@ -64,7 +70,8 @@ service cloud.firestore {
           && request.resource.data.patientId == resource.data.patientId
           && request.resource.data.patientName == resource.data.patientName
           && request.resource.data.tokenNumber == resource.data.tokenNumber
-          && request.resource.data.status in ['waiting', 'in-consultation', 'completed'];
+          && request.resource.data.status in ['waiting', 'in-consultation', 'completed', 'no-show']
+        && validQueueTransition(resource.data.status, request.resource.data.status);
         allow delete: if ownsCamp(campId);
       }
     }
