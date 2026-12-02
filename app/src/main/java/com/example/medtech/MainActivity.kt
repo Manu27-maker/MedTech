@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -33,11 +32,14 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.example.medtech.web.AppBridgeActions
+import com.example.medtech.web.WebBridge
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var googleSignInClient: GoogleSignInClient
+    private lateinit var bridge: WebBridge
 
     private var pendingPermissionRequest: PermissionRequest? = null
     @Volatile private var googleSignInInProgress = false
@@ -85,29 +87,23 @@ class MainActivity : ComponentActivity() {
             val idToken = account.idToken
             if (idToken == null) {
                 googleSignInInProgress = false
-                notifyJs("googleSignInError", "No ID token returned from Google.")
+                emitAuthError("No ID token returned from Google.")
                 return@registerForActivityResult
             }
             Log.i("MedTech", "Google sign-in produced an ID token, handing it to the WebView")
             googleSignInInProgress = false
-            notifyJs("googleSignInIdToken", idToken)
+            bridge.emit("auth.google.idToken", JSONObject().put("idToken", idToken))
         } catch (e: ApiException) {
             googleSignInInProgress = false
             Log.e("MedTech", "Google sign-in failed, status code: ${e.statusCode}", e)
-            notifyJs("googleSignInError", "Google sign-in was cancelled or failed.")
+            emitAuthError("Google sign-in was cancelled or failed.")
         }
     }
 
-    // Sends a message back into the JS layer, e.g. to show an error the user can see
-    private fun notifyJs(eventName: String, message: String) {
-        runOnUiThread {
-            val safeEventName = JSONObject.quote(eventName)
-            val safeMessage = JSONObject.quote(message)
-            webView.evaluateJavascript(
-                "if (window.onNativeEvent) { window.onNativeEvent($safeEventName, $safeMessage); }",
-                null
-            )
-        }
+    // Pushes a user-visible Google sign-in error to bridge subscribers.
+    private fun emitAuthError(message: String) {
+        if (!::bridge.isInitialized) return
+        bridge.emit("auth.google.error", JSONObject().put("message", message))
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -136,7 +132,9 @@ class MainActivity : ComponentActivity() {
         webView.settings.allowContentAccess = false
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
-        webView.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
+        bridge = WebBridge(webView)
+        AppBridgeActions(this).install(bridge)
+        bridge.register()
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -261,72 +259,101 @@ class MainActivity : ComponentActivity() {
         })
     }
 
-    inner class WebAppInterface(private val mContext: Context) {
-
-        @JavascriptInterface
-        fun showNotification(title: String, message: String) {
-            try {
-                if (title.isBlank()) {
-                    Log.w("MedTech", "showNotification called with blank title, ignoring.")
-                    return
-                }
-                sendNotification(mContext, title, message)
-            } catch (e: Exception) {
-                Log.e("MedTech", "showNotification failed", e)
-            }
-        }
-
-        @JavascriptInterface
-        fun scheduleNotification(title: String, body: String, delayMinutes: Int) {
-            try {
-                if (title.isBlank()) {
-                    Log.w("MedTech", "scheduleNotification called with blank title, ignoring.")
-                    return
-                }
-                if (delayMinutes <= 0) {
-                    Log.w("MedTech", "scheduleNotification called with invalid delay: $delayMinutes")
-                    return
-                }
-
-                val data = workDataOf(
-                    "title" to title,
-                    "body" to body
-                )
-
-                val workRequest = OneTimeWorkRequestBuilder<NotificationWorker>()
-                    .setInitialDelay(delayMinutes.toLong(), TimeUnit.MINUTES)
-                    .setInputData(data)
-                    .build()
-
-                WorkManager.getInstance(mContext).enqueue(workRequest)
-            } catch (e: Exception) {
-                Log.e("MedTech", "scheduleNotification failed", e)
-            }
-        }
-
-        // ✅ NEW: Called from JS when the person taps "Sign in with Google"
-        @JavascriptInterface
-        fun signInWithGoogle() {
-            if (googleSignInInProgress) {
-                Log.w("MedTech", "signInWithGoogle called while already in progress, ignoring.")
+    fun showNotification(title: String, message: String) {
+        try {
+            if (title.isBlank()) {
+                Log.w("MedTech", "showNotification called with blank title, ignoring.")
                 return
             }
-            googleSignInInProgress = true
-            runOnUiThread {
-                val signInIntent = googleSignInClient.signInIntent
-                googleSignInLauncher.launch(signInIntent)
-            }
+            sendNotification(this, title, message)
+        } catch (e: Exception) {
+            Log.e("MedTech", "showNotification failed", e)
         }
+    }
 
-        // ✅ NEW: Called from JS on logout, so the native Google session
-        // is cleared too (otherwise the account picker silently re-selects
-        // the same account next time without asking).
-        @JavascriptInterface
-        fun signOutGoogle() {
-            runOnUiThread {
-                googleSignInClient.signOut()
+    fun scheduleNotification(title: String, body: String, delayMinutes: Int) {
+        try {
+            if (title.isBlank()) {
+                Log.w("MedTech", "scheduleNotification called with blank title, ignoring.")
+                return
             }
+            if (delayMinutes <= 0) {
+                Log.w("MedTech", "scheduleNotification called with invalid delay: $delayMinutes")
+                return
+            }
+
+            val data = workDataOf(
+                "title" to title,
+                "body" to body
+            )
+
+            val workRequest = OneTimeWorkRequestBuilder<NotificationWorker>()
+                .setInitialDelay(delayMinutes.toLong(), TimeUnit.MINUTES)
+                .setInputData(data)
+                .build()
+
+            WorkManager.getInstance(this).enqueue(workRequest)
+        } catch (e: Exception) {
+            Log.e("MedTech", "scheduleNotification failed", e)
         }
+    }
+
+    // Called from the bridge when the person taps "Sign in with Google".
+    fun signInWithGoogle() {
+        if (googleSignInInProgress) {
+            Log.w("MedTech", "signInWithGoogle called while already in progress, ignoring.")
+            return
+        }
+        googleSignInInProgress = true
+        runOnUiThread {
+            val signInIntent = googleSignInClient.signInIntent
+            googleSignInLauncher.launch(signInIntent)
+        }
+    }
+
+    // Called on logout so the native Google session is cleared too.
+    fun signOutGoogle() {
+        runOnUiThread {
+            googleSignInClient.signOut()
+        }
+    }
+
+    // Opens the dialer with the number pre-filled; never places a call directly.
+    fun openDialer(number: String): Boolean {
+        return try {
+            val uri = Uri.parse("tel:" + Uri.encode(number))
+            startActivity(Intent(Intent.ACTION_DIAL, uri))
+            true
+        } catch (e: Exception) {
+            Log.e("MedTech", "Failed to open dialer", e)
+            AlertDialog.Builder(this)
+                .setTitle("Unable to Dial")
+                .setMessage("Could not open the phone dialer. Please dial manually.")
+                .setPositiveButton("OK", null)
+                .show()
+            false
+        }
+    }
+
+    // Returns true when already granted; otherwise starts the request and reports false.
+    fun requestNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        runOnUiThread { notificationPermissionLauncher.launch(permission) }
+        return false
+    }
+
+    // Returns true when already granted; otherwise starts the request and reports false.
+    fun requestCameraPermission(): Boolean {
+        val permission = android.Manifest.permission.CAMERA
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        runOnUiThread { cameraPermissionLauncher.launch(permission) }
+        return false
     }
 
     class NotificationWorker(

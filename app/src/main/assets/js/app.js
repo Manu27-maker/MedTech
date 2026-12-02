@@ -1,6 +1,7 @@
     import { escapeHtml, newId, clampInt } from './util.js';
     import { installActionDelegation, registerActions } from './ui.js';
     import { QRCode, Html5Qrcode } from '../vendor/qr-bundle.js';
+import { bridge, isBridgeTransportAvailable } from './bridge.js';
 
     // --- State ---
     let members = JSON.parse(localStorage.getItem('medtech_members')) || [];
@@ -28,31 +29,35 @@
         document.getElementById('disclaimerModal').style.display = 'none';
     });
 
-    // --- NOTIFICATIONS (via native AndroidBridge — WorkManager backed) ---
+    // --- NOTIFICATIONS (via the origin-scoped bridge — WorkManager backed) ---
     // ✅ FIX: Removed browser Notification API + setTimeout.
     // These now call the Kotlin bridge so reminders survive app close.
     function isBridgeAvailable() {
-        return typeof AndroidBridge !== 'undefined';
-    }
+        return isBridgeTransportAvailable();
+}
 
-    function sendInstantNotification(title, body) {
+function sendInstantNotification(title, body) {
         if (isBridgeAvailable()) {
-            AndroidBridge.showNotification(title, body);
+            bridge.call('notification.show', { title, body }).catch((err) => {
+                console.warn('Native notification failed:', err);
+            });
         } else {
-            console.warn('AndroidBridge not available (running outside app). Would show:', title, body);
+            console.warn('Native bridge not available (running outside app). Would show:', title, body);
         }
-    }
+}
 
-    function scheduleNotification(title, body, delayMinutes) {
+function scheduleNotification(title, body, delayMinutes) {
         if (!delayMinutes || delayMinutes <= 0) return;
         if (isBridgeAvailable()) {
-            AndroidBridge.scheduleNotification(title, body, delayMinutes);
+            bridge.call('notification.schedule', { title, body, delayMinutes }).catch((err) => {
+                console.warn('Native reminder scheduling failed:', err);
+            });
         } else {
-            console.warn('AndroidBridge not available (running outside app). Would schedule:', title, body, delayMinutes);
+            console.warn('Native bridge not available (running outside app). Would schedule:', title, body, delayMinutes);
         }
-    }
+}
 
-    // --- EMERGENCY NUMBER (configurable, defaults to 108) ---
+// --- EMERGENCY NUMBER (configurable, defaults to 108) ---
     function getEmergencyNumber() {
         return localStorage.getItem('emergency_number') || '108';
     }
@@ -77,19 +82,33 @@
 
     // --- EMERGENCY CALL ---
     function callEmergency() {
-        const number = getEmergencyNumber();
+    const number = getEmergencyNumber();
+    if (isBridgeAvailable()) {
+        bridge.call('dial', { number }).then((result) => {
+            if (!result || result.ok === false) openTelFallback(number);
+        }).catch((err) => {
+            console.warn('Native dialer unavailable, falling back to tel:', err);
+            openTelFallback(number);
+        });
+    } else {
+        // Browser preview: no native bridge, so keep the visible tel: fallback.
+        openTelFallback(number);
+    }
+}
+
+function openTelFallback(number) {
+    try {
+        window.location.href = 'tel:' + number;
+    } catch(e) {
         try {
-            window.location.href = 'tel:' + number;
-        } catch(e) {
-            try {
-                window.open('tel:' + number, '_system');
-            } catch(e2) {
-                alert('Please call ' + number + ' for emergency assistance.');
-            }
+            window.open('tel:' + number, '_system');
+        } catch(e2) {
+            alert('Please call ' + number + ' for emergency assistance.');
         }
     }
+}
 
-    // --- Init ---
+// --- Init ---
     // --- FIREBASE AUTH ---
     let hasResolvedAuthOnce = false;
     function initFirebaseAuth() {
@@ -239,12 +258,14 @@
         }
         // Also clear the native Google session, otherwise the account picker
         // silently re-selects the same account next time without asking.
-        if (isBridgeAvailable() && AndroidBridge.signOutGoogle) {
-            AndroidBridge.signOutGoogle();
+        if (isBridgeAvailable()) {
+            bridge.call('auth.google.signOut').catch((err) => {
+        console.warn('Native Google sign-out failed:', err);
+    });
         }
     }
 
-    // --- GOOGLE SIGN-IN (native, via AndroidBridge) ---
+    // --- GOOGLE SIGN-IN (native, via the bridge) ---
     let googleSignInInProgress = false;
     function handleGoogleSignIn() {
         if (googleSignInInProgress) {
@@ -254,12 +275,16 @@
             showAuthError("Still connecting, please wait a moment and try again.");
             return;
         }
-        if (!isBridgeAvailable() || !AndroidBridge.signInWithGoogle) {
+        if (!isBridgeAvailable()) {
             showAuthError("Google Sign-In isn't available outside the Android app.");
             return;
         }
         googleSignInInProgress = true;
-        AndroidBridge.signInWithGoogle();
+        bridge.call('auth.google.signIn').catch((err) => {
+        googleSignInInProgress = false;
+        console.warn('Native Google sign-in failed:', err);
+        showAuthError('Google sign-in failed. Please try again.');
+    });
         // MainActivity.kt returns an ID token; the Firebase JS SDK must exchange
         // it so this WebView's Auth and Firestore share the same user session.
     }
@@ -287,16 +312,15 @@
     }
 
     // Native Kotlin returns the Google ID token or a user-visible error here.
-    window.onNativeEvent = function(eventName, message) {
-        if (eventName === 'googleSignInError') {
-            googleSignInInProgress = false;
-            showAuthError(message);
-        } else if (eventName === 'googleSignInIdToken') {
-            completeGoogleSignIn(message);
-        }
-    };
+    bridge.on('auth.google.error', (payload) => {
+    googleSignInInProgress = false;
+    showAuthError((payload && payload.message) || 'Google sign-in failed. Please try again.');
+});
+bridge.on('auth.google.idToken', (payload) => {
+    if (payload && payload.idToken) completeGoogleSignIn(payload.idToken);
+});
 
-    window.onload = () => {
+window.onload = () => {
         checkDisclaimer();
         renderCampBanner();
         document.getElementById('progressBar').style.width = "100%";
