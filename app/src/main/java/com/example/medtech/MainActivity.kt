@@ -2,9 +2,6 @@ package com.example.medtech
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -19,27 +16,21 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.app.NotificationCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.Worker
-import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import org.json.JSONObject
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.example.medtech.notifications.NotificationHelper
 import com.example.medtech.web.AppBridgeActions
 import com.example.medtech.web.UrlAllowlist
 import com.example.medtech.web.WebBridge
 import java.io.ByteArrayInputStream
-import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
@@ -47,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var bridge: WebBridge
 
     private var pendingPermissionRequest: PermissionRequest? = null
+    private var pendingOpenNotification: JSONObject? = null
     @Volatile private var googleSignInInProgress = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -196,7 +188,12 @@ class MainActivity : ComponentActivity() {
                 return true
             }
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            override fun onPageFinished(view: WebView?, url: String?) {
+            super.onPageFinished(view, url)
+            flushPendingNotification()
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (request.isForMainFrame && uri.scheme.equals("tel", ignoreCase = true)) {
                     return try {
@@ -290,13 +287,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val permission = android.Manifest.permission.POST_NOTIFICATIONS
-            if (checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                notificationPermissionLauncher.launch(permission)
-            }
-        }
-
         webView.loadUrl("https://appassets.androidplatform.net/assets/medtech.html")
         setContentView(webView)
 
@@ -308,11 +298,36 @@ class MainActivity : ComponentActivity() {
             insets
         }
 
+        handleNotificationIntent(intent)
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) webView.goBack() else finish()
             }
         })
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val patientId = intent?.getStringExtra("patientId") ?: return
+        val reminderId = intent.getStringExtra("reminderId").orEmpty()
+        val payload = JSONObject().put("patientId", patientId).put("reminderId", reminderId)
+        if (::bridge.isInitialized && ::webView.isInitialized) {
+            bridge.emit("notification.open", payload)
+        } else {
+            pendingOpenNotification = payload
+        }
+    }
+
+    private fun flushPendingNotification() {
+        val payload = pendingOpenNotification ?: return
+        pendingOpenNotification = null
+        if (::bridge.isInitialized) bridge.emit("notification.open", payload)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
     }
 
     fun showNotification(title: String, message: String) {
@@ -321,36 +336,9 @@ class MainActivity : ComponentActivity() {
                 Log.w("MedTech", "showNotification called with blank title, ignoring.")
                 return
             }
-            sendNotification(this, title, message)
+            NotificationHelper.show(this, "instant-" + System.currentTimeMillis(), title, message, "", "")
         } catch (e: Exception) {
             Log.e("MedTech", "showNotification failed", e)
-        }
-    }
-
-    fun scheduleNotification(title: String, body: String, delayMinutes: Int) {
-        try {
-            if (title.isBlank()) {
-                Log.w("MedTech", "scheduleNotification called with blank title, ignoring.")
-                return
-            }
-            if (delayMinutes <= 0) {
-                Log.w("MedTech", "scheduleNotification called with invalid delay: $delayMinutes")
-                return
-            }
-
-            val data = workDataOf(
-                "title" to title,
-                "body" to body
-            )
-
-            val workRequest = OneTimeWorkRequestBuilder<NotificationWorker>()
-                .setInitialDelay(delayMinutes.toLong(), TimeUnit.MINUTES)
-                .setInputData(data)
-                .build()
-
-            WorkManager.getInstance(this).enqueue(workRequest)
-        } catch (e: Exception) {
-            Log.e("MedTech", "scheduleNotification failed", e)
         }
     }
 
@@ -432,55 +420,5 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    class NotificationWorker(
-        context: Context,
-        params: WorkerParameters
-    ) : Worker(context, params) {
-        override fun doWork(): Result {
-            return try {
-                val title = inputData.getString("title") ?: "MedTech Reminder"
-                val body = inputData.getString("body") ?: ""
-                sendNotification(applicationContext, title, body)
-                Result.success()
-            } catch (e: Exception) {
-                Log.e("MedTech", "NotificationWorker failed", e)
-                Result.failure()
-            }
-        }
-    }
 
-    companion object {
-        fun sendNotification(context: Context, title: String, message: String) {
-            try {
-                val channelId = "medtech_notifications"
-                val notificationManager =
-                    context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                        ?: run {
-                            Log.e("MedTech", "NotificationManager unavailable")
-                            return
-                        }
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val channel = NotificationChannel(
-                        channelId, "Reminders",
-                        NotificationManager.IMPORTANCE_HIGH
-                    )
-                    notificationManager.createNotificationChannel(channel)
-                }
-
-                val builder = NotificationCompat.Builder(context, channelId)
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(title)
-                    .setContentText(message)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-
-                notificationManager.notify(System.currentTimeMillis().toInt(), builder.build())
-            } catch (e: SecurityException) {
-                Log.e("MedTech", "Notification permission not granted", e)
-            } catch (e: Exception) {
-                Log.e("MedTech", "sendNotification failed", e)
-            }
-        }
-    }
 }

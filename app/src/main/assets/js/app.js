@@ -4,7 +4,7 @@
 import { bridge, isBridgeTransportAvailable } from './bridge.js';
 import { setMembers, getMembers, setCurrentPatientId, getCurrentPatientId, getCurrentMember } from './state.js';
 import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination } from './patients.js';
-import { reminderSchema, vaccinationSchema } from './reminders.js';
+import { reminderSchema, vaccinationSchema, nextOccurrence } from './reminders.js';
 import { syncStatusFor, renderSyncBadge, watchPatients, watchCamp } from './sync.js';
 import { startCamp, endCamp, loadCampHistory, openCamp, validateActiveCamp } from './camps.js';
 import { enqueuePatient, deleteQueueEntry, transition, watchQueue } from './queue.js';
@@ -62,15 +62,62 @@ function sendInstantNotification(title, body) {
         }
 }
 
-function scheduleNotification(title, body, delayMinutes) {
-        if (!delayMinutes || delayMinutes <= 0) return;
-        if (isBridgeAvailable()) {
-            bridge.call('notification.schedule', { title, body, delayMinutes }).catch((err) => {
-                console.warn('Native reminder scheduling failed:', err);
-            });
-        } else {
-            console.warn('Native bridge not available (running outside app). Would schedule:', title, body, delayMinutes);
+async function scheduleNotification(title, body, delayMinutes, options = {}) {
+    if (!delayMinutes || delayMinutes <= 0) throw new Error('A future reminder time is required.');
+    if (!isBridgeAvailable()) {
+        console.warn('Native bridge not available (running outside app). Would schedule:', title, body, delayMinutes);
+        return null;
+    }
+    const permission = await bridge.call('permission.notification.request', {});
+    if (!permission || !permission.granted) {
+        throw new Error('Notifications are disabled. Enable them in Settings to receive reminders.');
+    }
+    const id = options.id || newId('rem');
+    const triggerAtMillis = options.triggerAtMillis || (Date.now() + delayMinutes * 60_000);
+    const response = await bridge.call('notification.schedule', {
+        id,
+        patientId: options.patientId || '',
+        title,
+        body,
+        triggerAtMillis,
+        recurrence: options.recurrence || 'none'
+    });
+    return response && response.workId ? response.workId : id;
+}
+
+function cancelNotification(id) {
+    if (!id || !isBridgeAvailable()) return Promise.resolve();
+    return bridge.call('notification.cancel', { id }).catch((err) => {
+        console.warn('Native reminder cancellation failed:', err);
+    });
+}
+
+// Re-register future reminders after a restart. Recurring reminders advance to
+// the next occurrence when their stored due time is already past.
+function reconcileReminders() {
+    if (!isBridgeAvailable()) return;
+    for (const patient of members) {
+        for (const reminder of patient.reminders || []) {
+            if (!reminder.id || reminder.status === 'deleted') continue;
+            let triggerAt = Number(reminder.dueAt || 0);
+            if (reminder.recurrence && reminder.recurrence !== 'none') {
+                if (!triggerAt || triggerAt <= Date.now()) {
+                    const from = triggerAt || Date.now();
+                    const date = new Date(from);
+                    triggerAt = nextOccurrence(reminder.recurrence, from, date.getUTCHours(), date.getUTCMinutes());
+                }
+            }
+            if (!triggerAt || triggerAt <= Date.now()) continue;
+            bridge.call('notification.schedule', {
+                id: reminder.id,
+                patientId: patient.patientId,
+                title: reminder.title,
+                body: reminder.frequency || 'Health reminder',
+                triggerAtMillis: triggerAt,
+                recurrence: reminder.recurrence || 'none'
+            }).catch((err) => console.warn('Could not reconcile reminder:', err));
         }
+    }
 }
 
 // --- EMERGENCY NUMBER (configurable, defaults to 108) ---
@@ -1004,7 +1051,12 @@ function showAddReminderForm() {
 
     const m = getCurrentMember();
     if (!m) return;
-    const reminder = reminderSchema({ title, frequency: freq });
+    const reminder = reminderSchema({
+        title,
+        frequency: freq,
+        dueAt: mins > 0 ? Date.now() + mins * 60_000 : 0,
+        recurrence: 'none'
+    });
     m.reminders = [...(m.reminders || []), reminder];
     m.updatedAt = Date.now();
     updateCurrentMember(m);
@@ -1013,18 +1065,30 @@ function showAddReminderForm() {
         scheduleNotification(
             '🩺 Health Reminder',
             title + ' — ' + (freq || 'Check-up due'),
-            mins
-        );
-        alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
+            mins,
+            { id: reminder.id, patientId: m.patientId }
+        ).then((workId) => {
+            if (workId) {
+                reminder.notificationWorkId = workId;
+                updateCurrentMember(m);
+            }
+            alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
+            showCheckups();
+        }).catch((err) => {
+            alert(err.message || 'Could not schedule the notification.');
+            showCheckups();
+        });
+    } else {
+        showCheckups();
     }
-
-    showCheckups();
 }
 
 function deleteCustomReminder(itemId) {
     if (!confirm("Delete this reminder?")) return;
     const m = getCurrentMember();
     if (!m) return;
+    const reminder = (m.reminders || []).find((r) => r.id === itemId);
+    if (reminder) cancelNotification(reminder.id);
     updateCurrentMember(deleteReminder(m, itemId));
     showCheckups();
 }
@@ -1104,20 +1168,18 @@ function showAddVaxForm() {
         scheduleNotification(
             '💉 Vaccination Reminder',
             title + ' — ' + (status || 'Due'),
-            mins
-        );
-        alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
+            mins,
+            { id: 'vax-' + vaccination.id, patientId: m.patientId }
+        ).then(() => {
+            alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
+            showVaccination();
+        }).catch((err) => {
+            alert(err.message || 'Could not schedule the notification.');
+            showVaccination();
+        });
+    } else {
+        showVaccination();
     }
-
-    showVaccination();
-}
-
-function deleteCustomVax(itemId) {
-    if (!confirm("Delete this vaccination record?")) return;
-    const m = getCurrentMember();
-    if (!m) return;
-    updateCurrentMember(deleteVaccination(m, itemId));
-    showVaccination();
 }
 
 // --- Symptom Checker Chat ---
@@ -1512,4 +1574,12 @@ function renderConnectivity() {
 window.addEventListener('online', renderConnectivity);
 window.addEventListener('offline', renderConnectivity);
 renderConnectivity();
+
+if (isBridgeAvailable()) {
+    bridge.on('notification.open', (payload) => {
+        if (payload && payload.patientId) openMember(payload.patientId);
+    });
+    // Re-register future reminders once the first render has settled.
+    setTimeout(reconcileReminders, 1500);
+}
 

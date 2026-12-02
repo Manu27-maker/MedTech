@@ -1,14 +1,15 @@
 package com.example.medtech.web
 
 import com.example.medtech.MainActivity
+import com.example.medtech.notifications.ReminderScheduler
+import com.example.medtech.notifications.ReminderSpec
 import org.json.JSONObject
 
 /**
  * Actions exposed to the bundled page. Payload/response shapes follow the
  * `{id, action, payload}` -> `{id, ok, data, error}` bridge protocol.
  *
- * Task 11 will replace `notification.schedule` with ReminderScheduler and add
- * `notification.cancel` plus the richer ReminderSpec API.
+ * Reminders are scheduled through WorkManager and can be cancelled by id.
  */
 class AppBridgeActions(private val activity: MainActivity) {
 
@@ -22,10 +23,29 @@ class AppBridgeActions(private val activity: MainActivity) {
 
         bridge.addAction("notification.schedule") { payload ->
             val title = payload.optString("title").trim()
-            val delayMinutes = payload.optInt("delayMinutes", 0)
             require(title.isNotEmpty()) { "title is required" }
-            require(delayMinutes > 0) { "delayMinutes must be greater than 0" }
-            activity.scheduleNotification(title, payload.optString("body"), delayMinutes)
+            val id = payload.optString("id").trim().ifEmpty {
+                "rem-" + System.currentTimeMillis()
+            }
+            val delayMinutes = payload.optInt("delayMinutes", 0)
+            val triggerAt = payload.optLong("triggerAtMillis", 0L).takeIf { it > 0L }
+                ?: (System.currentTimeMillis() + delayMinutes.coerceAtLeast(0) * 60_000L)
+            val spec = ReminderSpec(
+                id = id,
+                patientId = payload.optString("patientId"),
+                title = title,
+                body = payload.optString("body"),
+                triggerAtMillis = triggerAt,
+                recurrence = payload.optString("recurrence", "none")
+            )
+            ReminderScheduler(activity).schedule(spec)
+            JSONObject().put("ok", true).put("workId", ReminderScheduler.workName(id))
+        }
+
+        bridge.addAction("notification.cancel") { payload ->
+            val id = payload.optString("id").trim()
+            require(id.isNotEmpty()) { "id is required" }
+            ReminderScheduler(activity).cancel(id)
             ok()
         }
 
