@@ -2,9 +2,13 @@
     import { installActionDelegation, registerActions } from './ui.js';
     import { QRCode, Html5Qrcode } from '../vendor/qr-bundle.js';
 import { bridge, isBridgeTransportAvailable } from './bridge.js';
+import { setMembers, getMembers, setCurrentPatientId, getCurrentPatientId, getCurrentMember } from './state.js';
+import { mergePatients, migrateLegacyItems, deleteReminder, deleteVaccination } from './patients.js';
+import { reminderSchema, vaccinationSchema } from './reminders.js';
 
     // --- State ---
-    let members = JSON.parse(localStorage.getItem('medtech_members')) || [];
+    setMembers((JSON.parse(localStorage.getItem('medtech_members')) || []).map(migrateLegacyItems));
+let members = getMembers();
     let activeCamp = JSON.parse(localStorage.getItem('active_camp')) || null;
     let html5QrScanner = null;
     let isSignupMode = false;
@@ -15,7 +19,7 @@ import { bridge, isBridgeTransportAvailable } from './bridge.js';
     let selectedAdminCamp = null;
     let adminPersonalPatients = [];
     let firebaseReady = false;
-    let currentMemberIndex = -1;
+    setCurrentPatientId(null);
     let currentListMode = 'checkup'; // 'checkup' or 'vax'
 
     // --- DISCLAIMER ---
@@ -119,8 +123,9 @@ function openTelFallback(number) {
         window.firebaseFns.onAuthStateChanged(window.firebaseAuth, (user) => {
             const cachedUid = localStorage.getItem('medtech_members_uid');
             if (!user || cachedUid !== user.uid) {
-                members = [];
-                currentMemberIndex = -1;
+                setMembers([]);
+    members.length = 0;
+                setCurrentPatientId(null);
                 localStorage.removeItem('medtech_members');
             }
             if (activeCamp && (!user || activeCamp.createdBy !== user.uid)) {
@@ -159,7 +164,8 @@ function openTelFallback(number) {
             if (user) {
                 showScreen('dashboard');
             } else {
-                members = [];
+                setMembers([]);
+    members.length = 0;
                 saveMembers();
                 showScreen('auth-screen');
             }
@@ -362,8 +368,9 @@ window.onload = () => {
         }
         // Keep cloud copy in sync for whichever patient is currently open
         // (covers edits to custom reminders/vaccinations, not just add/delete)
-        if (currentMemberIndex >= 0 && members[currentMemberIndex]) {
-            savePatientToCloud(members[currentMemberIndex]);
+        const currentMember = getCurrentMember();
+if (currentMember) {
+            savePatientToCloud(currentMember);
         }
     }
 
@@ -404,7 +411,11 @@ window.onload = () => {
             .then((snapshot) => {
                 const cloudMembers = [];
                 snapshot.forEach((docSnap) => cloudMembers.push(docSnap.data()));
-                members = cloudMembers; // replace, even if empty — an empty camp is valid
+                const merged = mergePatients(members, cloudMembers, {
+  authoritativeDelete: !(snapshot.metadata && snapshot.metadata.fromCache)
+});
+setMembers(merged);
+members = getMembers();
                 saveMembers();
                 renderDashboard();
             })
@@ -648,8 +659,8 @@ window.onload = () => {
         // Vaccination / checkup totals across all patients in this camp
         let totalVax = 0, totalCheckups = 0;
         patients.forEach((p) => {
-            totalVax += (p.customVaccinations || []).length;
-            totalCheckups += (p.customReminders || []).length;
+            totalVax += (p.vaccinations || []).length;
+            totalCheckups += (p.reminders || []).length;
         });
 
         content.innerHTML = `
@@ -787,7 +798,7 @@ window.onload = () => {
             showScreen('dashboard');
             return;
         }
-        openMember(idx);
+        openMember(patientId);
     }
 
     // --- Dashboard Logic ---
@@ -802,7 +813,7 @@ window.onload = () => {
 
         members.forEach((m, idx) => {
             list.innerHTML += `
-                <div class="member-card" data-action="open-member" data-index="${idx}">
+                <div class="member-card" data-action="open-member" data-patient-id="${m.patientId}">
                     <div>
                         <h3 style="color:white; margin-bottom: 4px;">${escapeHtml(m.name)}</h3>
                         <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(m.relation)}</span>
@@ -833,11 +844,13 @@ window.onload = () => {
             relation: relation,
             campId: activeCamp ? activeCamp.id : null,
             addedBy: currentUser ? currentUser.email : null,
-            customReminders: [],
-            customVaccinations: []
+            reminders: [],
+            vaccinations: [],
+    schemaVersion: 2,
+    updatedAt: Date.now()
         };
         members.push(newMember);
-        saveMembers(); // note: currentMemberIndex isn't pointing at newMember yet, so sync explicitly
+        saveMembers();
         savePatientToCloud(newMember);
         if (activeCamp) {
             activeCamp.patientCount = (activeCamp.patientCount || 0) + 1;
@@ -851,23 +864,30 @@ window.onload = () => {
         showScreen('dashboard');
     }
 
-    function openMember(idx) {
-        currentMemberIndex = idx;
-        const m = members[idx];
-        document.getElementById('hubTitle').innerText = m.name;
-
-        // Backfill patientId for members created before this feature existed
-        if (!m.patientId) {
-            m.patientId = generatePatientId();
-            saveMembers();
-        }
-
-        document.getElementById('hubPatientId').innerText = m.patientId;
-        renderPatientQr(m.patientId);
-        showScreen('member-hub');
+    function openMember(patientId) {
+    const m = members.find((p) => p.patientId === patientId);
+    if (!m) {
+        setCurrentPatientId(null);
+        alert('That patient is no longer available.');
+        showScreen('dashboard');
+        renderDashboard();
+        return;
     }
+    setCurrentPatientId(m.patientId);
+    document.getElementById('hubTitle').innerText = m.name;
+    document.getElementById('hubPatientId').innerText = m.patientId;
+    renderPatientQr(m.patientId);
+    showScreen('member-hub');
+}
 
-    function renderPatientQr(patientId) {
+function updateCurrentMember(updated) {
+    const idx = members.findIndex((p) => p.patientId === updated.patientId);
+    if (idx === -1) return;
+    members[idx] = updated;
+    saveMembers();
+}
+
+function renderPatientQr(patientId) {
         const qrContainer = document.getElementById('hubQrCode');
         qrContainer.innerHTML = "";
 
@@ -907,64 +927,74 @@ window.onload = () => {
     }
 
     function deleteMember() {
-        if(confirm("Are you sure you want to delete this profile?")) {
-            const deletedPatientId = members[currentMemberIndex].patientId;
-            members.splice(currentMemberIndex, 1);
-            saveMembers();
-            if (deletedPatientId) deletePatientFromCloud(deletedPatientId);
-            renderDashboard();
-            showScreen('dashboard');
-        }
-    }
+    const m = getCurrentMember();
+    if (!m) return;
+    if (!confirm("Are you sure you want to delete this profile?")) return;
+    const deletedPatientId = m.patientId;
+    const remaining = members.filter((p) => p.patientId !== deletedPatientId);
+    setMembers(remaining);
+    members = getMembers();
+    setCurrentPatientId(null);
+    saveMembers();
+    if (deletedPatientId) deletePatientFromCloud(deletedPatientId);
+    renderDashboard();
+    showScreen('dashboard');
+}
 
-    // --- CHECKUPS ---
+// --- CHECKUPS ---
     function showCheckups() {
-        currentListMode = 'checkup';
-        const m = members[currentMemberIndex];
-        const age = parseInt(m.age);
-        document.getElementById('listTitle').innerText = "Health Checkups";
-        document.getElementById('addReminderBtn').style.display = 'flex';
+    currentListMode = 'checkup';
+    const m = getCurrentMember();
+    if (!m) {
+        setCurrentPatientId(null);
+        showScreen('dashboard');
+        alert('That patient is no longer available.');
+        return;
+    }
+    const age = parseInt(m.age);
+    document.getElementById('listTitle').innerText = "Health Checkups";
+    document.getElementById('addReminderBtn').style.display = 'flex';
 
-        const list = document.getElementById('listContent');
-        list.innerHTML = "";
+    const list = document.getElementById('listContent');
+    list.innerHTML = "";
 
-        if(m.customReminders && m.customReminders.length > 0) {
-            list.innerHTML += `<h4 style="margin:10px 0; color:var(--accent-primary);">My Reminders</h4>`;
-            m.customReminders.forEach((r, idx) => {
-                list.innerHTML += `
-                    <div class="list-item custom">
-                        <div>
-                            <h4 style="color:white; margin-bottom:4px;">${escapeHtml(r.title)}</h4>
-                            <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(r.freq)}</span>
-                        </div>
-                        <button class="delete-btn" data-action="delete-custom-reminder" data-index="${idx}">🗑️</button>
-                    </div>
-                `;
-            });
-        }
-
-        list.innerHTML += `<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>`;
-
-        let autoChecks = [];
-        if(age < 12) autoChecks = [{t:"Growth Check", f:"6 Months"}, {t:"Dental", f:"Yearly"}];
-        else if(age < 40) autoChecks = [{t:"Full Physical", f:"2 Years"}, {t:"Eye Exam", f:"2 Years"}];
-        else autoChecks = [{t:"Blood Pressure", f:"Monthly"}, {t:"Diabetes Screen", f:"Yearly"}, {t:"Heart Check", f:"Yearly"}];
-
-        autoChecks.forEach(c => {
+    if (m.reminders && m.reminders.length > 0) {
+        list.innerHTML += '<h4 style="margin:10px 0; color:var(--accent-primary);">My Reminders</h4>';
+        m.reminders.forEach((r) => {
             list.innerHTML += `
-                <div class="list-item">
-                    <div>
-                        <h4 style="color:white; margin-bottom:4px;">${escapeHtml(c.t)}</h4>
-                        <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(c.f)}</span>
-                    </div>
+            <div class="list-item custom">
+                <div>
+                    <h4 style="color:white; margin-bottom:4px;">${escapeHtml(r.title)}</h4>
+                    <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(r.frequency || r.freq || '')}</span>
                 </div>
+                <button class="delete-btn" data-action="delete-custom-reminder" data-item-id="${escapeHtml(r.id)}">🗑️</button>
+            </div>
             `;
         });
-
-        showScreen('list-view');
     }
 
-    function showAddReminderForm() {
+    list.innerHTML += '<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>';
+
+    let autoChecks = [];
+    if (age < 12) autoChecks = [{t:"Growth Check", f:"6 Months"}, {t:"Dental", f:"Yearly"}];
+    else if (age < 40) autoChecks = [{t:"Full Physical", f:"2 Years"}, {t:"Eye Exam", f:"2 Years"}];
+    else autoChecks = [{t:"Blood Pressure", f:"Monthly"}, {t:"Diabetes Screen", f:"Yearly"}, {t:"Heart Check", f:"Yearly"}];
+
+    autoChecks.forEach(c => {
+        list.innerHTML += `
+        <div class="list-item">
+            <div>
+                <h4 style="color:white; margin-bottom:4px;">${escapeHtml(c.t)}</h4>
+                <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(c.f)}</span>
+            </div>
+        </div>
+        `;
+    });
+
+    showScreen('list-view');
+}
+
+function showAddReminderForm() {
         document.getElementById('rTitle').value = "";
         document.getElementById('rFreq').value = "";
         document.getElementById('rNotifyMins').value = "";
@@ -972,84 +1002,90 @@ window.onload = () => {
     }
 
     function saveCustomReminder() {
-        const title = document.getElementById('rTitle').value.trim();
-        const freq = document.getElementById('rFreq').value.trim();
-        const mins = clampInt(document.getElementById('rNotifyMins').value, 0, Number.MAX_SAFE_INTEGER);
+    const title = document.getElementById('rTitle').value.trim();
+    const freq = document.getElementById('rFreq').value.trim();
+    const mins = clampInt(document.getElementById('rNotifyMins').value, 0, Number.MAX_SAFE_INTEGER);
 
-        if(!title) return alert("Please enter a title");
+    if (!title) return alert("Please enter a title");
 
-        if(!members[currentMemberIndex].customReminders) {
-            members[currentMemberIndex].customReminders = [];
-        }
+    const m = getCurrentMember();
+    if (!m) return;
+    const reminder = reminderSchema({ title, frequency: freq });
+    m.reminders = [...(m.reminders || []), reminder];
+    m.updatedAt = Date.now();
+    updateCurrentMember(m);
 
-        members[currentMemberIndex].customReminders.push({ title, freq });
-        saveMembers();
-
-        if(mins > 0) {
-            scheduleNotification(
-                '🩺 Health Reminder',
-                title + ' — ' + (freq || 'Check-up due'),
-                mins
-            );
-            alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
-        }
-
-        showCheckups();
+    if (mins > 0) {
+        scheduleNotification(
+            '🩺 Health Reminder',
+            title + ' — ' + (freq || 'Check-up due'),
+            mins
+        );
+        alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
     }
 
-    function deleteCustomReminder(idx) {
-        if(confirm("Delete this reminder?")) {
-            members[currentMemberIndex].customReminders.splice(idx, 1);
-            saveMembers();
-            showCheckups();
-        }
-    }
+    showCheckups();
+}
 
-    // --- VACCINATIONS ---
+function deleteCustomReminder(itemId) {
+    if (!confirm("Delete this reminder?")) return;
+    const m = getCurrentMember();
+    if (!m) return;
+    updateCurrentMember(deleteReminder(m, itemId));
+    showCheckups();
+}
+
+// --- VACCINATIONS ---
     function showVaccination() {
-        currentListMode = 'vax';
-        const m = members[currentMemberIndex];
-        const age = parseInt(m.age);
+    currentListMode = 'vax';
+    const m = getCurrentMember();
+    if (!m) {
+        setCurrentPatientId(null);
+        showScreen('dashboard');
+        alert('That patient is no longer available.');
+        return;
+    }
+    const age = parseInt(m.age);
 
-        const list = document.getElementById('vaxContent');
-        list.innerHTML = "";
+    const list = document.getElementById('vaxContent');
+    list.innerHTML = "";
 
-        if(m.customVaccinations && m.customVaccinations.length > 0) {
-            list.innerHTML += `<h4 style="margin:10px 0; color:var(--accent-primary);">My Vaccinations</h4>`;
-            m.customVaccinations.forEach((v, idx) => {
-                list.innerHTML += `
-                    <div class="list-item custom">
-                        <div>
-                            <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.title)}</h4>
-                            <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(v.status)}</span>
-                        </div>
-                        <button class="delete-btn" data-action="delete-custom-vax" data-index="${idx}">🗑️</button>
-                    </div>
-                `;
-            });
-        }
-
-        list.innerHTML += `<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>`;
-
-        let vax = [];
-        if(age < 18) vax = [{t:"Flu Shot", s:"Yearly"}, {t:"Tetanus", s:"Due"}];
-        else vax = [{t:"COVID Booster", s:"Check Status"}, {t:"Flu Shot", s:"Yearly"}];
-
-        vax.forEach(v => {
+    if (m.vaccinations && m.vaccinations.length > 0) {
+        list.innerHTML += '<h4 style="margin:10px 0; color:var(--accent-primary);">My Vaccinations</h4>';
+        m.vaccinations.forEach((v) => {
             list.innerHTML += `
-                <div class="list-item">
-                    <div>
-                        <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.t)}</h4>
-                        <span style="font-size:12px; background:rgba(255,255,255,0.1); padding:4px 8px; border-radius:4px; color:var(--text-secondary);">${escapeHtml(v.s)}</span>
-                    </div>
+            <div class="list-item custom">
+                <div>
+                    <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.title)}</h4>
+                    <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(v.status)}</span>
                 </div>
+                <button class="delete-btn" data-action="delete-custom-vax" data-item-id="${escapeHtml(v.id)}">🗑️</button>
+            </div>
             `;
         });
-
-        showScreen('vax-view');
     }
 
-    function showAddVaxForm() {
+    list.innerHTML += '<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>';
+
+    let vax = [];
+    if (age < 18) vax = [{t:"Flu Shot", s:"Yearly"}, {t:"Tetanus", s:"Due"}];
+    else vax = [{t:"COVID Booster", s:"Check Status"}, {t:"Flu Shot", s:"Yearly"}];
+
+    vax.forEach(v => {
+        list.innerHTML += `
+        <div class="list-item">
+            <div>
+                <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.t)}</h4>
+                <span style="font-size:12px; background:rgba(255,255,255,0.1); padding:4px 8px; border-radius:4px; color:var(--text-secondary);">${escapeHtml(v.s)}</span>
+            </div>
+        </div>
+        `;
+    });
+
+    showScreen('vax-view');
+}
+
+function showAddVaxForm() {
         document.getElementById('vTitle').value = "";
         document.getElementById('vStatus').value = "";
         document.getElementById('vNotifyMins').value = "";
@@ -1057,48 +1093,49 @@ window.onload = () => {
     }
 
     function saveCustomVax() {
-        const title = document.getElementById('vTitle').value.trim();
-        const status = document.getElementById('vStatus').value.trim();
-        const mins = clampInt(document.getElementById('vNotifyMins').value, 0, Number.MAX_SAFE_INTEGER);
+    const title = document.getElementById('vTitle').value.trim();
+    const status = document.getElementById('vStatus').value.trim();
+    const mins = clampInt(document.getElementById('vNotifyMins').value, 0, Number.MAX_SAFE_INTEGER);
 
-        if(!title) return alert("Please enter a vaccine name");
+    if (!title) return alert("Please enter a vaccine name");
 
-        if(!members[currentMemberIndex].customVaccinations) {
-            members[currentMemberIndex].customVaccinations = [];
-        }
+    const m = getCurrentMember();
+    if (!m) return;
+    const vaccination = vaccinationSchema({ title, status });
+    m.vaccinations = [...(m.vaccinations || []), vaccination];
+    m.updatedAt = Date.now();
+    updateCurrentMember(m);
 
-        members[currentMemberIndex].customVaccinations.push({ title, status });
-        saveMembers();
-
-        if(mins > 0) {
-            scheduleNotification(
-                '💉 Vaccination Reminder',
-                title + ' — ' + (status || 'Due'),
-                mins
-            );
-            alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
-        }
-
-        showVaccination();
+    if (mins > 0) {
+        scheduleNotification(
+            '💉 Vaccination Reminder',
+            title + ' — ' + (status || 'Due'),
+            mins
+        );
+        alert(`Reminder set! You'll be notified in ${mins} minute(s).`);
     }
 
-    function deleteCustomVax(idx) {
-        if(confirm("Delete this vaccination record?")) {
-            members[currentMemberIndex].customVaccinations.splice(idx, 1);
-            saveMembers();
-            showVaccination();
-        }
-    }
+    showVaccination();
+}
 
-    // --- Symptom Checker Chat ---
+function deleteCustomVax(itemId) {
+    if (!confirm("Delete this vaccination record?")) return;
+    const m = getCurrentMember();
+    if (!m) return;
+    updateCurrentMember(deleteVaccination(m, itemId));
+    showVaccination();
+}
+
+// --- Symptom Checker Chat ---
     function startAIChat() {
-        const m = members[currentMemberIndex];
-        const chat = document.getElementById('chatHistory');
-        chat.innerHTML = `<div class="message msg-bot">Hi! I am ready to discuss health concerns for <strong>${escapeHtml(m.name)}</strong>. Remember, this is general guidance only — not a medical diagnosis.</div>`;
-        showScreen('ai-chat');
-    }
+    const m = getCurrentMember();
+    if (!m) return;
+    const chat = document.getElementById('chatHistory');
+    chat.innerHTML = `<div class="message msg-bot">Hi! I am ready to discuss health concerns for <strong>${escapeHtml(m.name)}</strong>. Remember, this is general guidance only — not a medical diagnosis.</div>`;
+    showScreen('ai-chat');
+}
 
-    function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
+function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
 
     function sendMessage() {
         const input = document.getElementById('userMsg');
@@ -1393,7 +1430,7 @@ window.onload = () => {
         'render-analytics': () => renderAnalytics(),
         // members
         'add-member': (dataset, event) => addMember(event),
-        'open-member': ({ index }) => openMember(Number(index)),
+        'open-member': ({ patientId }) => openMember(patientId),
         'delete-member': () => deleteMember(),
         'save-emergency-number': () => saveEmergencyNumber(),
         'call-emergency': () => callEmergency(),
@@ -1401,12 +1438,12 @@ window.onload = () => {
         'show-checkups': () => showCheckups(),
         'show-add-reminder-form': () => showAddReminderForm(),
         'save-custom-reminder': () => saveCustomReminder(),
-        'delete-custom-reminder': ({ index }) => deleteCustomReminder(Number(index)),
+        'delete-custom-reminder': ({ itemId }) => deleteCustomReminder(itemId),
         // vaccinations
         'show-vaccination': () => showVaccination(),
         'show-add-vax-form': () => showAddVaxForm(),
         'save-custom-vax': () => saveCustomVax(),
-        'delete-custom-vax': ({ index }) => deleteCustomVax(Number(index)),
+        'delete-custom-vax': ({ itemId }) => deleteCustomVax(itemId),
         // symptom checker
         'start-ai-chat': () => startAIChat(),
         'send-message': () => sendMessage(),
@@ -1448,12 +1485,12 @@ window.onload = () => {
         members: {
             enumerable: true,
             get: () => members,
-            set: (value) => { members = value; },
+            set: (value) => { setMembers(value); members = getMembers(); },
         },
-        currentMemberIndex: {
+        currentPatientId: {
             enumerable: true,
-            get: () => currentMemberIndex,
-            set: (value) => { currentMemberIndex = value; },
+            get: () => getCurrentPatientId(),
+            set: (value) => { setCurrentPatientId(value); },
         },
     });
     Object.assign(MedTech, {

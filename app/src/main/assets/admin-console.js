@@ -211,7 +211,7 @@ function deleteSelectedAdminCamp() {
             if (app.activeCamp && app.activeCamp.id === camp.id) {
                 app.activeCamp = null;
                 app.members = [];
-                app.currentMemberIndex = -1;
+                app.currentPatientId = null;
                 localStorage.removeItem('active_camp');
                 localStorage.setItem('medtech_members', '[]');
                 app.renderCampBanner();
