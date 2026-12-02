@@ -2,12 +2,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
     <title>MedTech AI - Smart Health Assistant</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/app.css">
-    <!-- QR Code generation + scanning libraries -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
     <!-- Firebase SDK (Auth + Firestore) -->
     <script type="module" src="js/firebase-init.js"></script>
 </head>
@@ -270,7 +267,9 @@
         </div>
         <div class="content-scroll">
             <div style="text-align:center; margin-bottom:20px; padding:20px; background:var(--bg-card); border-radius:16px; border:1px solid var(--border);">
-                <div id="hubQrCode" style="display:flex; justify-content:center; margin-bottom:8px;"></div>
+                <div id="hubQrCode" style="display:flex; justify-content:center; margin-bottom:8px;">
+                    <canvas id="hubQrCanvas" width="140" height="140" aria-label="Patient QR code"></canvas>
+                </div>
                 <div style="font-size:12px; color:var(--text-secondary);">Patient ID: <span id="hubPatientId"></span></div>
             </div>
             <div class="grid-menu">

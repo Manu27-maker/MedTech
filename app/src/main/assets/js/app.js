@@ -1,5 +1,6 @@
     import { escapeHtml, newId, clampInt } from './util.js';
     import { installActionDelegation, registerActions } from './ui.js';
+    import { QRCode, Html5Qrcode } from '../vendor/qr-bundle.js';
 
     // --- State ---
     let members = JSON.parse(localStorage.getItem('medtech_members')) || [];
@@ -841,14 +842,14 @@
 
     function renderPatientQr(patientId) {
         const qrContainer = document.getElementById('hubQrCode');
-        qrContainer.innerHTML = "";
-        if (typeof QRCode !== 'undefined') {
-            new QRCode(qrContainer, {
-                text: patientId,
+        const canvas = document.getElementById('hubQrCanvas');
+        if (canvas && typeof QRCode !== 'undefined' && typeof QRCode.toCanvas === 'function') {
+            QRCode.toCanvas(canvas, patientId, {
                 width: 140,
-                height: 140,
-                colorDark: "#0f172a",
-                colorLight: "#f8fafc"
+                margin: 1,
+                color: { dark: "#0f172a", light: "#f8fafc" }
+            }).catch((err) => {
+                console.warn('Failed to render patient QR code:', err);
             });
         } else {
             qrContainer.innerHTML = `<span style="color:var(--text-secondary); font-size:12px;">QR unavailable (offline)</span>`;

@@ -1,13 +1,16 @@
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+        import { initializeApp } from "../vendor/firebase-bundle.js";
         import {
-            getAuth,
+            initializeAuth,
+            indexedDBLocalPersistence,
+            browserLocalPersistence,
+            browserSessionPersistence,
             createUserWithEmailAndPassword,
             signInWithEmailAndPassword,
             signInWithCredential,
             GoogleAuthProvider,
             signOut,
             onAuthStateChanged
-        } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+        } from "../vendor/firebase-bundle.js";
         import {
             getFirestore,
             collection,
@@ -20,7 +23,7 @@
             writeBatch,
             query,
             where
-        } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+        } from "../vendor/firebase-bundle.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyAVRU8379M3FZatzxiZ-DOdL9-7rF2ccVQ",
@@ -32,7 +35,17 @@
         };
 
         const firebaseApp = initializeApp(firebaseConfig);
-        const auth = getAuth(firebaseApp);
+        // The native Google Sign-In bridge supplies an ID token and the app never
+        // uses the web SDK's popup/redirect flow. Initializing Auth without a
+        // popupRedirectResolver keeps the SDK from loading the gapi iframe script
+        // from apis.google.com, which the strict `script-src 'self'` CSP blocks.
+        const auth = initializeAuth(firebaseApp, {
+            persistence: [
+                indexedDBLocalPersistence,
+                browserLocalPersistence,
+                browserSessionPersistence
+            ]
+        });
         const db = getFirestore(firebaseApp);
 
         // Expose to the rest of the app (this file's main script is non-module,
