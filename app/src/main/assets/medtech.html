@@ -1,422 +1,512 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
-    <title>MedTech AI - Smart Health Assistant</title>
-    <link rel="stylesheet" href="css/app.css">
-    <!-- Firebase SDK (Auth + Firestore) -->
-    <script type="module" src="js/firebase-init.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" id="themeColorMeta" content="#ECFEFF">
+<!-- Applies the saved light/dark preference before first paint. -->
+<script src="js/theme-init.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
+<meta name="theme-color" content="#ecfeff">
+<title>MedTech AI - Smart Health Assistant</title>
+<link rel="stylesheet" href="css/app.css">
+<!-- Firebase SDK (Auth + Firestore) -->
+<script type="module" src="js/firebase-init.js"></script>
 </head>
 <body>
 
+<!-- Local, themeable vector icon set. -->
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4 .5-2h5.27"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-stethoscope" viewBox="0 0 24 24"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6 6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+<symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-syringe" viewBox="0 0 24 24"><path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3a2.4 2.4 0 0 1-3.4 0l-2.6-2.6a2.4 2.4 0 0 1 0-3.4L13 3"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+<symbol id="i-emergency" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-google" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/></symbol>
+</svg>
+
 <!-- MEDICAL DISCLAIMER MODAL -->
-<div id="disclaimerModal" class="disclaimer-overlay">
-    <div class="disclaimer-box">
-        <h2>⚠️ Medical Disclaimer</h2>
-        <p>
-            MedTech provides general health information and symptom guidance only.
-            It is <strong>not a substitute for professional medical advice, diagnosis, or treatment</strong>.
-            Always consult a qualified doctor for medical concerns.
-        </p>
-        <p>
-            In case of an emergency, use the <strong>Emergency Call (108)</strong> feature immediately.
-        </p>
-        <button class="btn-primary" id="disclaimerAcceptBtn">I Understand</button>
-    </div>
+<div id="disclaimerModal" class="disclaimer-overlay" role="dialog" aria-modal="true" aria-labelledby="disclaimerTitle">
+<div class="disclaimer-box">
+<div class="modal-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div>
+<h2 id="disclaimerTitle">Medical disclaimer</h2>
+<p>
+MedTech provides general health information and symptom guidance only.
+It is <strong>not a substitute for professional medical advice, diagnosis, or treatment</strong>.
+Always consult a qualified doctor for medical concerns.
+</p>
+<p>
+In case of an emergency, use the <strong>Emergency Call (108)</strong> feature immediately.
+</p>
+<button class="btn-primary" id="disclaimerAcceptBtn">I Understand</button>
+</div>
 </div>
 
 <div class="app-container">
 
-    <div class="screen active" id="splash">
-        <h1 style="font-size: 36px; font-weight: 700; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">MedTech AI</h1>
-        <p style="color: var(--text-secondary);">Your Family Health Assistant</p>
-        <div class="loading-bar-container"><div class="loading-bar" id="progressBar"></div></div>
-    </div>
+<div class="screen active" id="splash">
+<div class="splash-mark"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg></div>
+<h1 class="splash-title">MedTech AI</h1>
+<p class="splash-tagline">Your family health assistant</p>
+<div class="loading-bar-container" role="progressbar" aria-label="Loading MedTech"><div class="loading-bar" id="progressBar"></div></div>
+</div>
 
-    <!-- LOGIN / SIGNUP SCREEN -->
-    <div class="screen" id="auth-screen">
-        <div class="content-scroll" style="justify-content:center; display:flex; flex-direction:column; padding-top:60px;">
-            <h1 style="text-align:center; margin-bottom:8px; background: var(--accent-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size:28px;">MedTech AI</h1>
-            <p style="text-align:center; color:var(--text-secondary); margin-bottom:30px;" id="authSubtitle">Sign in to continue</p>
+<!-- LOGIN / SIGNUP SCREEN -->
+<div class="screen" id="auth-screen">
+<div class="content-scroll auth-scroll">
+<div class="auth-view">
+<div class="auth-brand">
+<div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg></div>
+<h1 class="auth-title">MedTech AI</h1>
+<p class="auth-subtitle" id="authSubtitle">Sign in to continue</p>
+</div>
 
-            <div class="form-group">
-                <label class="form-label">Email</label>
-                <input type="email" class="form-input" id="authEmail" placeholder="you@example.com">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Password</label>
-                <input type="password" class="form-input" id="authPassword" placeholder="At least 6 characters">
-            </div>
-            <div class="form-group" id="authRoleGroup" style="display:none;">
-                <label class="form-label">Account permissions</label>
-                <p style="font-size:13px; color:var(--text-secondary);">New accounts are volunteers. Clinical privileges must be assigned by an administrator.</p>
-            </div>
-            <div id="authError" style="color:var(--danger); font-size:13px; margin-bottom:10px; display:none;"></div>
+<div class="auth-card">
+<div class="form-group">
+<label class="form-label" for="authEmail">Email</label>
+<input type="email" class="form-input" id="authEmail" placeholder="you@example.com" autocomplete="email" inputmode="email">
+</div>
+<div class="form-group">
+<label class="form-label" for="authPassword">Password</label>
+<input type="password" class="form-input" id="authPassword" placeholder="At least 6 characters" autocomplete="current-password">
+</div>
+<div class="form-group" id="authRoleGroup" style="display:none;">
+<label class="form-label">Account permissions</label>
+<p class="form-hint">New accounts are volunteers. Clinical privileges must be assigned by an administrator.</p>
+</div>
+<div id="authError" class="auth-error" role="alert" aria-live="polite"></div>
 
-            <button class="btn-primary" id="authSubmitBtn" data-action="handle-auth-submit">Sign In</button>
+<button class="btn-primary" id="authSubmitBtn" data-action="handle-auth-submit">Sign In</button>
 
-            <div style="display:flex; align-items:center; gap:10px; margin:16px 0;">
-                <div style="flex:1; height:1px; background:var(--border);"></div>
-                <span style="color:var(--text-secondary); font-size:12px;">OR</span>
-                <div style="flex:1; height:1px; background:var(--border);"></div>
-            </div>
+<div class="auth-divider">or continue with</div>
+<button class="btn-google" data-action="handle-google-sign-in">
+<svg class="icon-google" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-google"></use></svg>
+Sign in with Google
+</button>
+<button class="btn-secondary auth-toggle" data-action="toggle-auth-mode" id="authToggleBtn">Don't have an account? Sign Up</button>
+</div>
+<p class="auth-note">Your health information stays private and is encrypted in transit.</p>
+</div>
+</div>
+</div>
 
-            <button class="btn-primary" style="background:white; color:#1f1f1f; display:flex; align-items:center; justify-content:center; gap:10px;" data-action="handle-google-sign-in">
-                <span style="font-size:18px;">G</span> Sign in with Google
-            </button>
-
-            <button class="btn-primary" style="background:transparent; border:1px solid var(--border); margin-top:10px;" data-action="toggle-auth-mode" id="authToggleBtn">
-                Don't have an account? Sign Up
-            </button>
-        </div>
-    </div>
-
-    <div class="screen" id="dashboard">
-        <div class="header">
-            <h1>My Family</h1>
-            <div style="display:flex; gap:8px;">
-                <button class="nav-btn" style="font-size:18px;" data-action="open-queue-screen">🩺</button>
-                <button class="nav-btn" style="font-size:18px;" data-action="open-analytics-screen">📊</button>
-                <button class="nav-btn" style="font-size:20px;" data-action="open-scan-qr">📷</button>
-                <button class="nav-btn" id="adminConsoleBtn" style="font-size:14px; display:none;" data-action="open-admin-console">Admin</button>
-                <button class="nav-btn" data-action="open-settings">⚙️</button>
-                <button class="nav-btn" style="font-size:18px;" data-action="handle-logout">🚪</button>
-            </div>
-        </div>
-        <div id="syncBadge" class="sync-badge" data-status="offline">Saved locally</div>
+<div class="screen" id="dashboard">
+<div class="header">
+<h1>My Family</h1>
+<div class="header-actions">
+<button class="nav-btn theme-toggle" data-action="toggle-theme" aria-label="Switch to dark theme" title="Switch theme"><svg class="icon theme-icon" aria-hidden="true"><use href="#i-moon"></use></svg></button>
+<button class="nav-btn admin-btn" id="adminConsoleBtn" style="display:none;" data-action="open-admin-console" aria-label="Open admin console">Admin</button>
+<button class="nav-btn" data-action="open-settings" aria-label="Settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></button>
+<button class="nav-btn" data-action="handle-logout" aria-label="Sign out"><svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg></button>
+</div>
+</div>
+<div class="dashboard-meta">
+<div id="syncBadge" class="sync-badge" data-status="offline">Saved locally</div>
+</div>
 <div id="offlineBanner" class="offline-banner" role="status">Offline — changes are saved on this device and will sync when you reconnect.</div>
-<div id="campBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--accent-secondary); display:none; cursor:pointer;" data-action="open-camp-session">
-            <div style="font-size:12px; color:var(--text-secondary);">Active Camp</div>
-            <div id="campBannerName" style="font-weight:600;"></div>
-        </div>
-        <div id="noCampBanner" style="margin: 16px 24px 0; padding: 12px 16px; background: var(--bg-card); border-radius: 12px; border-left: 4px solid var(--text-secondary); cursor:pointer;" data-action="open-camp-session">
-            <div style="font-size:13px; color:var(--text-secondary);">No active camp — tap to start one</div>
-        </div>
-        <div class="content-scroll" id="membersList"></div>
-        <button class="fab-add" data-action="show-screen" data-screen="add-member">+</button>
-    </div>
+<div class="content-scroll">
+<div class="dashboard-hero">
+<span class="eyebrow">Family care</span>
+<h2>Care that stays with you.</h2>
+<p>Keep profiles, vaccines, and check-ups in one calm place.</p>
+<span class="hero-count"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-users"></use></svg><span id="dashboardSummary">No profiles yet</span></span>
+</div>
 
-    <!-- CAMP SESSION SCREEN -->
-    <div class="screen" id="camp-session">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1>Camp Session</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <div id="campActiveView" style="display:none;">
-                <div class="form-group">
-                    <label class="form-label">Camp Name</label>
-                    <div id="viewCampName" style="color:white; font-size:18px; font-weight:600;"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Location</label>
-                    <div id="viewCampLocation" style="color:var(--text-secondary);"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Date</label>
-                    <div id="viewCampDate" style="color:var(--text-secondary);"></div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Patients Registered</label>
-                    <div id="viewCampCount" style="color:var(--accent-secondary); font-size:20px; font-weight:700;"></div>
-                </div>
-                <button class="btn-primary" style="background: var(--danger);" data-action="end-camp-session">Leave Camp Session</button>
-<button class="btn-secondary" style="margin-top:10px;" data-action="open-camp-history">Past camps</button>
-            </div>
-            <div id="campFormView">
-                <div class="form-group">
-                    <label class="form-label">Camp Name</label>
-                    <input type="text" class="form-input" id="campName" placeholder="e.g. Rural Health Camp - Sept 2026">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Location</label>
-                    <input type="text" class="form-input" id="campLocation" placeholder="e.g. Community Hall, Kanakapura">
-                </div>
-                <button class="btn-primary" data-action="start-camp-session">Start New Camp Session</button>
-<button class="btn-secondary" style="margin-top:10px;" data-action="open-camp-history">Past camps</button>
+<div id="campBanner" class="camp-banner" style="display:none;" data-action="open-camp-session" data-key-action="open-camp-session" role="button" tabindex="0">
+<div class="camp-eyebrow"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-stethoscope"></use></svg>Active camp</div>
+<div class="camp-name"><span id="campBannerName"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron"></use></svg></div>
+</div>
+<div id="noCampBanner" class="camp-banner camp-banner-empty" data-action="open-camp-session" data-key-action="open-camp-session" role="button" tabindex="0">
+<div class="camp-eyebrow"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-calendar"></use></svg>Camp session</div>
+<div class="camp-name">Start a camp<svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron"></use></svg></div>
+<p>Register patients and manage the queue, even offline.</p>
+</div>
 
-                <p style="font-size:13px; color:var(--text-secondary); margin-top:16px;">Camp records are private to their creator. Start your own camp to record patients.</p>
-            </div>
-        </div>
-    </div>
+<div class="quick-actions" aria-label="Camp tools">
+<button class="quick-action" data-action="open-queue-screen">
+<span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#i-stethoscope"></use></svg></span>
+<span class="quick-copy"><strong>Queue</strong><small>Consultation</small></span>
+</button>
+<button class="quick-action" data-action="open-analytics-screen">
+<span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg></span>
+<span class="quick-copy"><strong>Analytics</strong><small>Camp insights</small></span>
+</button>
+<button class="quick-action" data-action="open-scan-qr">
+<span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#i-qr"></use></svg></span>
+<span class="quick-copy"><strong>Scan QR</strong><small>Find patient</small></span>
+</button>
+</div>
 
-    <!-- CAMP HISTORY SCREEN -->
+<div class="section-heading"><h2>Family profiles</h2><span id="memberCountLabel"></span></div>
+<div id="membersList" class="member-list"></div>
+</div>
+<button class="fab-add" data-action="show-screen" data-screen="add-member" aria-label="Add a family profile"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+</div>
+
+<!-- CAMP SESSION SCREEN -->
+<div class="screen" id="camp-session">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Camp Session</h1>
+</div>
+<div class="content-scroll">
+<div id="campActiveView" style="display:none;">
+<div class="hub-card" style="text-align:left;">
+<div class="camp-eyebrow" style="color:var(--accent-primary); font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; margin-bottom:4px;">Active camp</div>
+<div id="viewCampName" style="font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--text-primary);"></div>
+<div id="viewCampLocation" style="font-size:13px; color:var(--text-secondary); margin-top:4px;"></div>
+<div id="viewCampDate" style="font-size:12px; color:var(--text-tertiary); margin-top:10px;"></div>
+<div id="viewCampCount" style="font-size:13px; color:var(--accent-primary); font-weight:600; margin-top:10px;"></div>
+</div>
+<button class="btn-primary" style="background:linear-gradient(135deg,#b91c1c,#dc2626);" data-action="end-camp-session">Leave Camp Session</button>
+<button class="btn-secondary" data-action="open-camp-history">Past camps</button>
+</div>
+<div id="campFormView">
+<div class="hub-card" style="text-align:left;">
+<div class="form-group">
+<label class="form-label" for="campName">Camp name</label>
+<input type="text" class="form-input" id="campName" placeholder="e.g. Rural Health Camp - Sept 2026">
+</div>
+<div class="form-group" style="margin-bottom:6px;">
+<label class="form-label" for="campLocation">Location</label>
+<input type="text" class="form-input" id="campLocation" placeholder="e.g. Community Hall, Kanakapura">
+</div>
+</div>
+<button class="btn-primary" data-action="start-camp-session">Start New Camp Session</button>
+<button class="btn-secondary" data-action="open-camp-history">Past camps</button>
+<p class="form-hint" style="margin-top:16px;">Camp records are private to their creator. Start your own camp to record patients.</p>
+</div>
+</div>
+</div>
+
+<!-- CAMP HISTORY SCREEN -->
 <div class="screen" id="camp-history">
-    <div class="header">
-        <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-        <h1>Past Camps</h1>
-        <div style="width: 24px;"></div>
-    </div>
-    <div class="content-scroll">
-        <div id="campHistoryList"></div>
-        <button id="campHistoryMore" class="btn-secondary" style="display:none; margin-top:12px;" data-action="load-more-camps">Load more</button>
-    </div>
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Past Camps</h1>
+</div>
+<div class="content-scroll">
+<div id="campHistoryList"></div>
+<button id="campHistoryMore" class="btn-secondary" style="display:none;" data-action="load-more-camps">Load more</button>
+</div>
 </div>
 
 <!-- QR SCAN SCREEN -->
-    <div class="screen" id="scan-qr">
-        <div class="header">
-            <button class="nav-btn" data-action="close-scan-qr">←</button>
-            <h1>Scan Patient QR</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <div id="qr-reader" style="width:100%; border-radius:12px; overflow:hidden;"></div>
-            <p style="text-align:center; color:var(--text-secondary); margin-top:16px; font-size:13px;">
-                Point the camera at a patient's QR code to open their profile.
-            </p>
-        </div>
-    </div>
-
-    <!-- ADMIN CONSOLE: access gated by the trusted Firebase Auth admin claim -->
-    <div class="screen" id="admin-console">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1>Admin Console</h1>
-            <button class="nav-btn" style="font-size:18px;" data-action="load-admin-camps">↻</button>
-        </div>
-        <div class="content-scroll">
-            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">Administrator access is sensitive. Review ownership and records before taking action.</p>
-            <h3 style="margin-bottom:10px;">Camps</h3>
-            <input class="form-input" id="adminCampSearch" placeholder="Search name, location, ID, or owner" data-input-action="render-admin-camps">
-            <div id="adminCampStatus" style="font-size:13px; color:var(--text-secondary); margin:10px 0;"></div>
-            <div id="adminCampsList"></div>
-
-            <hr style="border:0; border-top:1px solid var(--border); margin:24px 0;">
-            <h3 style="margin-bottom:8px;">Personal patient records</h3>
-            <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Loads all users' personal records for administrative review.</p>
-            <button class="btn-primary" data-action="load-admin-personal-patients">Load personal records</button>
-            <input class="form-input" id="adminPatientSearch" style="margin-top:12px;" placeholder="Search patient, ID, or account UID" data-input-action="render-admin-personal-patients">
-            <div id="adminPatientStatus" style="font-size:13px; color:var(--text-secondary); margin:10px 0;"></div>
-            <div id="adminPersonalPatientsList"></div>
-        </div>
-    </div>
-
-    <div class="screen" id="admin-camp-detail">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="admin-console">←</button>
-            <h1>Camp Review</h1>
-            <div style="width:24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <h2 id="adminCampTitle" style="margin-bottom:8px;"></h2>
-            <div id="adminCampMeta" style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;"></div>
-            <input class="form-input" id="adminCampDeleteName" placeholder="Type the camp name to confirm deletion">
-                <p style="font-size:11px; color:var(--text-secondary); margin-bottom:8px;">Audit entries are best-effort and may be delayed or unavailable offline.</p>
-                <button class="btn-primary" style="background:var(--danger);" data-action="delete-selected-admin-camp">Permanently delete camp and records</button>
-            <div id="adminCampDetailStatus" style="font-size:13px; color:var(--text-secondary); margin:14px 0;"></div>
-            <h3 style="margin:18px 0 10px;">Patient records</h3>
-            <div id="adminCampPatients"></div>
-            <h3 style="margin:18px 0 10px;">Queue records</h3>
-            <div id="adminCampQueue"></div>
-        </div>
-    </div>
-
-    <!-- DOCTOR CONSULTATION QUEUE -->
-    <div class="screen" id="queue-screen">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1>Consultation Queue</h1>
-            <button class="nav-btn" style="font-size:18px;" data-action="render-queue-screen">↻</button>
-        </div>
-        <div class="content-scroll" id="queueList"></div>
-    </div>
-
-    <!-- CAMP ANALYTICS -->
-    <div class="screen" id="analytics-screen">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1>Camp Analytics</h1>
-            <button class="nav-btn" style="font-size:18px;" data-action="render-analytics">↻</button>
-        </div>
-        <div class="content-scroll" id="analyticsContent"></div>
-    </div>
-
-    <!-- SETTINGS SCREEN -->
-    <div class="screen" id="settings">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1>Settings</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <div class="form-group">
-                <label class="form-label">Emergency Number</label>
-                <input type="tel" class="form-input" id="emNumber" placeholder="e.g. 108">
-                <p style="font-size:12px; color:var(--text-secondary); margin-top:8px;">
-                    This number is called from the Emergency screen. Default is 108 (India). Change it if you're in a different region or prefer a different contact.
-                </p>
-            </div>
-            <button class="btn-primary" data-action="save-emergency-number">Save</button>
-        </div>
-    </div>
-
-    <div class="screen" id="add-member">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1>Add Profile</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <form data-submit-action="add-member">
-                <div class="form-group">
-                    <label class="form-label">Name</label>
-                    <input type="text" class="form-input" id="mName" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Age</label>
-                    <input type="number" class="form-input" id="mAge" required min="0" max="120">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Relation</label>
-                    <input type="text" class="form-input" id="mRelation" required placeholder="e.g. Father">
-                </div>
-                <button type="submit" class="btn-primary">Save Profile</button>
-            </form>
-        </div>
-    </div>
-
-    <div class="screen" id="member-hub">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="dashboard">←</button>
-            <h1 id="hubTitle">Member</h1>
-            <div style="display:flex; gap:8px;">
-<button class="nav-btn" style="font-size:18px;" data-action="edit-member">✏️</button>
-<button class="nav-btn" style="color: var(--danger); font-size: 20px;" data-action="delete-member">🗑️</button>
+<div class="screen" id="scan-qr">
+<div class="header">
+<button class="nav-btn" data-action="close-scan-qr" aria-label="Close scanner"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Scan Patient QR</h1>
 </div>
-        </div>
-        <div class="content-scroll">
-            <div style="text-align:center; margin-bottom:20px; padding:20px; background:var(--bg-card); border-radius:16px; border:1px solid var(--border);">
-                <div id="hubQrCode" style="display:flex; justify-content:center; margin-bottom:8px;"></div>
-                <div style="font-size:12px; color:var(--text-secondary);">Patient ID: <span id="hubPatientId"></span></div>
-            </div>
-            <div class="grid-menu">
-                <div class="menu-item" data-action="start-ai-chat">
-                    <div class="menu-icon">🩺</div>
-                    <div class="menu-label">Symptom Checker</div>
-                </div>
-                <div class="menu-item" data-action="show-vaccination">
-                    <div class="menu-icon">💉</div>
-                    <div class="menu-label">Vaccinations</div>
-                </div>
-                <div class="menu-item" data-action="show-checkups">
-                    <div class="menu-icon">📋</div>
-                    <div class="menu-label">Check-ups</div>
-                </div>
-                <div class="menu-item" data-action="open-emergency" style="border-color: var(--danger);">
-                    <div class="menu-icon" style="font-size: 28px;">🚨</div>
-                    <div class="menu-label" style="color: var(--danger);">Emergency</div>
-                </div>
-            </div>
-        </div>
-    </div>
+<div class="content-scroll">
+<div id="qr-reader" style="width:100%; border-radius:16px; overflow:hidden; border:1px solid var(--border); background:var(--bg-card);"></div>
+<p class="form-hint" style="text-align:center; margin-top:16px;">Point the camera at a patient's QR code to open their profile.</p>
+</div>
+</div>
 
-    <div class="screen" id="ai-chat">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="member-hub">←</button>
-            <h1>Symptom Checker</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="chat-area" id="chatHistory"></div>
-        <div class="chat-input-area">
-            <input type="text" class="chat-input" id="userMsg" placeholder="Describe symptoms..." data-key-action="handle-enter">
-            <button class="send-btn" data-action="send-message">➤</button>
-        </div>
-    </div>
+<!-- ADMIN CONSOLE: access gated by the trusted Firebase Auth admin claim -->
+<div class="screen" id="admin-console">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Admin Console</h1>
+<button class="nav-btn" data-action="load-admin-camps" aria-label="Refresh camps"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+</div>
+<div class="content-scroll">
+<p class="form-hint" style="margin-bottom:16px;">Administrator access is sensitive. Review ownership and records before taking action.</p>
+<div class="admin-toolbar">
+<input class="form-input" id="adminCampSearch" placeholder="Search name, location, ID, or owner" data-input-action="render-admin-camps" aria-label="Search camps">
+<div id="adminCampStatus" class="status-line"></div>
+</div>
+<div id="adminCampsList"></div>
 
-    <!-- CHECKUP LIST VIEW -->
-    <div class="screen" id="list-view">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="member-hub">←</button>
-            <h1 id="listTitle">Schedule</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll" id="listContent"></div>
-        <button id="addReminderBtn" class="fab-add" style="display:none;" data-action="show-add-reminder-form">+</button>
-    </div>
+<h3 class="section-title">Personal patient records</h3>
+<p class="form-hint" style="margin-bottom:12px;">Loads all users' personal records for administrative review.</p>
+<button class="btn-primary" data-action="load-admin-personal-patients">Load personal records</button>
+<input class="form-input" id="adminPatientSearch" style="margin-top:12px;" placeholder="Search patient, ID, or account UID" data-input-action="render-admin-personal-patients" aria-label="Search personal patient records">
+<div id="adminPatientStatus" class="status-line"></div>
+<div id="adminPersonalPatientsList"></div>
+</div>
+</div>
 
-    <!-- ADD CHECKUP REMINDER -->
-    <div class="screen" id="add-reminder">
-        <div class="header">
-            <button class="nav-btn" data-action="show-checkups">←</button>
-            <h1>New Reminder</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <div class="form-group">
-                <label class="form-label">Reminder Title</label>
-                <input type="text" class="form-input" id="rTitle" placeholder="e.g. Blood Sugar Check">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Frequency</label>
-                <input type="text" class="form-input" id="rFreq" placeholder="e.g. Monthly, Weekly">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Notify me in (minutes from now) — optional</label>
-                <input type="number" class="form-input" id="rNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour">
-            </div>
-            <button class="btn-primary" data-action="save-custom-reminder">Add Reminder</button>
-        </div>
-    </div>
+<div class="screen" id="admin-camp-detail">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="admin-console" aria-label="Back to admin console"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Camp Review</h1>
+</div>
+<div class="content-scroll">
+<h2 id="adminCampTitle" style="margin-bottom:8px; font-size:22px; letter-spacing:-.025em;"></h2>
+<div id="adminCampMeta" class="form-hint" style="margin-bottom:16px;"></div>
+<div class="hub-card" style="text-align:left; padding:16px;">
+<label class="form-label" for="adminCampDeleteName">Delete this camp</label>
+<input class="form-input" id="adminCampDeleteName" placeholder="Type the camp name to confirm deletion">
+<p class="form-hint" style="margin-bottom:10px;">Audit entries are best-effort and may be delayed or unavailable offline.</p>
+<button class="btn-primary" style="background:linear-gradient(135deg,#b91c1c,#dc2626); margin-top:0;" data-action="delete-selected-admin-camp">Permanently delete camp and records</button>
+</div>
+<div id="adminCampDetailStatus" class="status-line"></div>
+<h3 class="section-title">Patient records</h3>
+<div id="adminCampPatients"></div>
+<h3 class="section-title">Queue records</h3>
+<div id="adminCampQueue"></div>
+</div>
+</div>
 
-    <!-- VACCINATION LIST VIEW -->
-    <div class="screen" id="vax-view">
-        <div class="header">
-            <button class="nav-btn" data-action="show-screen" data-screen="member-hub">←</button>
-            <h1>Vaccinations</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll" id="vaxContent"></div>
-        <button class="fab-add" data-action="show-add-vax-form">+</button>
-    </div>
+<!-- DOCTOR CONSULTATION QUEUE -->
+<div class="screen" id="queue-screen">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Consultation Queue</h1>
+<button class="nav-btn" data-action="render-queue-screen" aria-label="Refresh queue"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+</div>
+<div class="content-scroll" id="queueList"></div>
+</div>
 
-    <!-- ADD VACCINATION REMINDER -->
-    <div class="screen" id="add-vax">
-        <div class="header">
-            <button class="nav-btn" data-action="show-vaccination">←</button>
-            <h1>New Vaccination</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll">
-            <div class="form-group">
-                <label class="form-label">Vaccine Name</label>
-                <input type="text" class="form-input" id="vTitle" placeholder="e.g. Hepatitis B Booster">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Status / Due Date</label>
-                <input type="text" class="form-input" id="vStatus" placeholder="e.g. Due in March, Completed">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Notify me in (minutes from now) — optional</label>
-                <input type="number" class="form-input" id="vNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour">
-            </div>
-            <button class="btn-primary" data-action="save-custom-vax">Add Vaccination</button>
-        </div>
-    </div>
+<!-- CAMP ANALYTICS -->
+<div class="screen" id="analytics-screen">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Camp Analytics</h1>
+<button class="nav-btn" data-action="render-analytics" aria-label="Refresh analytics"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+</div>
+<div class="content-scroll" id="analyticsContent"></div>
+</div>
 
-    <!-- EMERGENCY SCREEN -->
-    <div class="screen" id="emergency">
-        <div class="header" style="background: var(--danger);">
-            <button class="nav-btn" style="color: white;" data-action="show-screen" data-screen="member-hub">←</button>
-            <h1 style="color: white; -webkit-text-fill-color: white;">EMERGENCY</h1>
-            <div style="width: 24px;"></div>
-        </div>
-        <div class="content-scroll" style="text-align: center; padding-top: 40px;">
-            <div style="font-size: 60px;">🚑</div>
-            <h2 style="margin: 20px 0;">Immediate Help</h2>
-            <button id="emergencyCallBtn" data-action="call-emergency" style="background: var(--danger); color: white; padding: 15px 40px; border-radius: 30px; border: none; font-size: 20px; font-weight: bold; display: inline-block; cursor: pointer;">Call 108</button>
-            <p style="margin-top: 30px; color: var(--text-secondary);">Only use for critical emergencies.</p>
-        </div>
-    </div>
+<!-- SETTINGS SCREEN -->
+<div class="screen" id="settings">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Settings</h1>
+</div>
+<div class="content-scroll">
+<div class="hub-card" style="text-align:left;">
+<div class="form-group">
+<label class="form-label" for="emNumber">Emergency number</label>
+<input type="tel" class="form-input" id="emNumber" placeholder="e.g. 108">
+<p class="form-hint">This number is called from the Emergency screen. Default is 108 (India). Change it if you're in a different region or prefer a different contact.</p>
+</div>
+<button class="btn-primary" data-action="save-emergency-number">Save</button>
+</div>
+<div class="hub-card" style="text-align:left;">
+<div class="form-group">
+<span class="form-label" id="themeChoiceLabel">Appearance</span>
+<div class="segmented" role="group" aria-labelledby="themeChoiceLabel">
+<button type="button" class="segment" data-action="set-theme" data-theme-mode="light" aria-pressed="false"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-sun"></use></svg>Light</button>
+<button type="button" class="segment" data-action="set-theme" data-theme-mode="dark" aria-pressed="false"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-moon"></use></svg>Dark</button>
+<button type="button" class="segment" data-action="set-theme" data-theme-mode="system" aria-pressed="true"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-settings"></use></svg>System</button>
+</div>
+<p class="form-hint">"System" follows your phone's light or dark setting. Choose Light or Dark to keep it fixed.</p>
+</div>
+</div>
+</div>
+</div>
+
+<div class="screen" id="add-member">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Add Profile</h1>
+</div>
+<div class="content-scroll">
+<form data-submit-action="add-member">
+<div class="form-group">
+<label class="form-label" for="mName">Name</label>
+<input type="text" class="form-input" id="mName" required autocomplete="name">
+</div>
+<div class="form-group">
+<label class="form-label" for="mDob">Date of birth</label>
+<input type="date" class="form-input" id="mDob">
+<p class="form-hint">Recommended for accurate ages and vaccination schedules.</p>
+</div>
+<div class="form-group">
+<label class="form-label" for="mAge">Age (if date of birth is unavailable)</label>
+<input type="number" class="form-input" id="mAge" min="0" max="120" inputmode="numeric">
+</div>
+<div class="form-group">
+<label class="form-label" for="mSex">Sex</label>
+<select class="form-input" id="mSex" data-change-action="handle-sex-change">
+<option value="">Prefer not to say</option>
+<option value="female">Female</option>
+<option value="male">Male</option>
+<option value="other">Other</option>
+</select>
+</div>
+<div class="form-group" id="pregnancyGroup" style="display:none;">
+<label class="form-label" for="mPregnancyStatus">Pregnancy status</label>
+<select class="form-input" id="mPregnancyStatus">
+<option value="">Not specified</option>
+<option value="pregnant">Pregnant</option>
+<option value="not-pregnant">Not pregnant</option>
+<option value="postpartum">Postpartum</option>
+</select>
+</div>
+<div class="form-group">
+<label class="form-label" for="mRelation">Relation</label>
+<input type="text" class="form-input" id="mRelation" required placeholder="e.g. Father">
+</div>
+<button type="submit" class="btn-primary">Save Profile</button>
+</form>
+</div>
+</div>
+
+<div class="screen" id="member-hub">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="dashboard" aria-label="Back to dashboard"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1 id="hubTitle">Member</h1>
+<div class="header-actions">
+<button class="nav-btn" data-action="edit-member" aria-label="Edit profile"><svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg></button>
+<button class="nav-btn danger" data-action="delete-member" aria-label="Delete profile"><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg></button>
+</div>
+</div>
+<div class="content-scroll">
+<div class="hub-card">
+<div id="hubQrCode" class="hub-qr"></div>
+<div class="hub-id">Patient ID: <span id="hubPatientId"></span></div>
+</div>
+<div class="grid-menu">
+<button type="button" class="menu-item" data-action="start-ai-chat">
+<div class="menu-icon"><svg class="icon" aria-hidden="true"><use href="#i-stethoscope"></use></svg></div>
+<div class="menu-label">Symptom Checker</div>
+</button>
+<button type="button" class="menu-item" data-action="show-vaccination">
+<div class="menu-icon"><svg class="icon" aria-hidden="true"><use href="#i-syringe"></use></svg></div>
+<div class="menu-label">Vaccinations</div>
+</button>
+<button type="button" class="menu-item" data-action="show-checkups">
+<div class="menu-icon"><svg class="icon" aria-hidden="true"><use href="#i-clipboard"></use></svg></div>
+<div class="menu-label">Check-ups</div>
+</button>
+<button type="button" class="menu-item danger" data-action="open-emergency">
+<div class="menu-icon"><svg class="icon" aria-hidden="true"><use href="#i-emergency"></use></svg></div>
+<div class="menu-label">Emergency</div>
+</button>
+</div>
+</div>
+</div>
+
+<div class="screen" id="ai-chat">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="member-hub" aria-label="Back to member"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Symptom Checker</h1>
+</div>
+<div class="chat-area" id="chatHistory" aria-live="polite"></div>
+<div class="chat-input-area">
+<input type="text" class="chat-input" id="userMsg" placeholder="Describe symptoms..." data-key-action="handle-enter" aria-label="Describe symptoms">
+<button class="send-btn" data-action="send-message" aria-label="Send message"><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
+</div>
+</div>
+
+<!-- CHECKUP LIST VIEW -->
+<div class="screen" id="list-view">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="member-hub" aria-label="Back to member"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1 id="listTitle">Schedule</h1>
+</div>
+<div class="content-scroll" id="listContent"></div>
+<button id="addReminderBtn" class="fab-add" style="display:none;" data-action="show-add-reminder-form" aria-label="Add reminder"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+</div>
+
+<!-- ADD CHECKUP REMINDER -->
+<div class="screen" id="add-reminder">
+<div class="header">
+<button class="nav-btn" data-action="show-checkups" aria-label="Back to check-ups"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>New Reminder</h1>
+</div>
+<div class="content-scroll">
+<form>
+<div class="form-group">
+<label class="form-label" for="rTitle">Reminder title</label>
+<input type="text" class="form-input" id="rTitle" placeholder="e.g. Blood Sugar Check">
+</div>
+<div class="form-group">
+<label class="form-label" for="rFreq">Frequency</label>
+<input type="text" class="form-input" id="rFreq" placeholder="e.g. Monthly, Weekly">
+</div>
+<div class="form-group">
+<label class="form-label" for="rNotifyMins">Notify me in (minutes from now) — optional</label>
+<input type="number" class="form-input" id="rNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour" inputmode="numeric">
+</div>
+<button class="btn-primary" data-action="save-custom-reminder">Add Reminder</button>
+</form>
+</div>
+</div>
+
+<!-- VACCINATION LIST VIEW -->
+<div class="screen" id="vax-view">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="member-hub" aria-label="Back to member"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Vaccinations</h1>
+</div>
+<div class="content-scroll" id="vaxContent"></div>
+<button class="fab-add" data-action="show-add-vax-form" aria-label="Add vaccination"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+</div>
+
+<!-- ADD VACCINATION REMINDER -->
+<div class="screen" id="add-vax">
+<div class="header">
+<button class="nav-btn" data-action="show-vaccination" aria-label="Back to vaccinations"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>New Vaccination</h1>
+</div>
+<div class="content-scroll">
+<form>
+<div class="form-group">
+<label class="form-label" for="vTitle">Vaccine name</label>
+<input type="text" class="form-input" id="vTitle" placeholder="e.g. Hepatitis B Booster">
+</div>
+<div class="form-group">
+<label class="form-label" for="vStatus">Status / due date</label>
+<input type="text" class="form-input" id="vStatus" placeholder="e.g. Due in March, Completed">
+</div>
+<div class="form-group">
+<label class="form-label" for="vNotifyMins">Notify me in (minutes from now) — optional</label>
+<input type="number" class="form-input" id="vNotifyMins" placeholder="e.g. 1 for testing, 60 for 1 hour" inputmode="numeric">
+</div>
+<button class="btn-primary" data-action="save-custom-vax">Add Vaccination</button>
+</form>
+</div>
+</div>
+
+<!-- EMERGENCY SCREEN -->
+<div class="screen" id="emergency">
+<div class="header">
+<button class="nav-btn" data-action="show-screen" data-screen="member-hub" aria-label="Back to member"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+<h1>Emergency</h1>
+</div>
+<div class="content-scroll">
+<div class="emergency-card">
+<div class="emergency-orb"><svg class="icon" aria-hidden="true"><use href="#i-emergency"></use></svg></div>
+<h2>Immediate Help</h2>
+<p>Call emergency services now if someone is unconscious, struggling to breathe, bleeding heavily, or in severe pain.</p>
+<button id="emergencyCallBtn" class="emergency-call-btn" data-action="call-emergency">Call 108</button>
+<p class="emergency-note">Only use for critical emergencies.</p>
+</div>
+</div>
+</div>
 
 </div>
 
 <!-- app.js is an ES module: its top-level functions are no longer globals, so all
-     handlers are declared as data-action attributes and dispatched by js/ui.js.
-     admin-console.js is a classic script that reads window.MedTech; deferring it
-     keeps it after the module in document order (both execute after parsing). -->
+handlers are declared as data-action attributes and dispatched by js/ui.js.
+admin-console.js is a classic script that reads window.MedTech; deferring it
+keeps it after the module in document order (both execute after parsing). -->
+<script type="module" src="js/theme.js"></script>
 <script type="module" src="js/app.js"></script>
 <script type="module" src="admin-console.js"></script>
 </body>

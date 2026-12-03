@@ -208,7 +208,7 @@ function openTelFallback(number) {
                 loadUserClaims(user.uid, (claims) => {
                     userRole = claims.doctor ? 'doctor' : 'volunteer';
                     isAdminUser = claims.admin;
-                    if (adminButton) adminButton.style.display = isAdminUser ? 'inline-block' : 'none';
+                    if (adminButton) adminButton.style.display = isAdminUser ? 'inline-flex' : 'none';
                 });
             } else {
                 localStorage.removeItem('medtech_members_uid');
@@ -539,6 +539,7 @@ function openQueueScreen() {
         return;
     }
     showScreen('queue-screen');
+}
 
     function queueActions(entry, idx) {
     if (userRole !== 'doctor') return '';
@@ -566,13 +567,16 @@ function renderQueueList(entries) {
     list.innerHTML = "";
     entries.forEach((entry, idx) => {
         list.innerHTML += `
-        <div class="list-item">
-            <div>
-                <h4 style="color:white; margin-bottom:4px;">Token ${escapeHtml(entry.tokenNumber)} — ${escapeHtml(entry.patientName)}</h4>
-                <span style="font-size:12px; color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${queueActions(entry, idx)}</div>
-        </div>
+        <div class="list-item queue-card">
+ <div class="queue-head">
+ <div>
+ <div class="queue-token">Token ${escapeHtml(entry.tokenNumber)}</div>
+ <h4>${escapeHtml(entry.patientName)}</h4>
+ </div>
+ <span class="status-pill" style="color:${Object.prototype.hasOwnProperty.call(statusColor, entry.status) ? statusColor[entry.status] : 'var(--text-secondary)'};">${escapeHtml(statusLabel[entry.status] || entry.status || 'Unknown')}</span>
+ </div>
+ <div class="queue-actions">${queueActions(entry, idx)}</div>
+ </div>
         `;
     });
 }
@@ -648,17 +652,17 @@ function renderQueueScreenFromCache() {
     }
 
     function statCard(label, value, color) {
-        const allowedColors = ['white', 'var(--text-secondary)', 'var(--accent-secondary)', 'var(--success)'];
-        const safeColor = allowedColors.includes(color) ? color : 'white';
-        return `
-            <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
-                <span style="color:var(--text-secondary); font-size:14px;">${escapeHtml(label)}</span>
-                <span style="font-size:22px; font-weight:700; color:${safeColor};">${escapeHtml(value)}</span>
-            </div>
-        `;
-    }
+ const allowedColors = ['var(--text-primary)', 'var(--text-secondary)', 'var(--accent-primary)', 'var(--accent-secondary)', 'var(--success)'];
+ const safeColor = allowedColors.includes(color) ? color : 'var(--accent-primary)';
+ return `
+ <div class="stat-card">
+ <span class="stat-label">${escapeHtml(label)}</span>
+ <span class="stat-value" style="color:${safeColor};">${escapeHtml(value)}</span>
+ </div>
+ `;
+}
 
-    function renderAnalytics() {
+function renderAnalytics() {
         const content = document.getElementById('analyticsContent');
         content.innerHTML = `<p style="text-align:center; color:var(--text-secondary); margin-top:30px;">Crunching numbers...</p>`;
 
@@ -716,17 +720,17 @@ function renderQueueScreenFromCache() {
         });
 
         content.innerHTML = `
-            <h3 style="color:var(--accent-secondary); margin-bottom:12px; font-size:14px;">OVERVIEW</h3>
+            <h3 class="section-title" style="margin-top:0;">Overview</h3>
             ${statCard('Total Patients', patients.length)}
             ${statCard('Vaccinations Logged', totalVax)}
             ${statCard('Checkups Logged', totalCheckups)}
 
-            <h3 style="color:var(--accent-secondary); margin:20px 0 12px; font-size:14px;">AGE DISTRIBUTION</h3>
+            <h3 class="section-title">Age distribution</h3>
             ${statCard('Children (under 18)', children)}
             ${statCard('Adults (18–59)', adults)}
             ${statCard('Seniors (60+)', seniors)}
 
-            <h3 style="color:var(--accent-secondary); margin:20px 0 12px; font-size:14px;">CONSULTATION QUEUE</h3>
+            <h3 class="section-title">Consultation queue</h3>
             ${statCard('Waiting', waiting, 'var(--text-secondary)')}
             ${statCard('In Consultation', inConsultation, 'var(--accent-secondary)')}
             ${statCard('Completed', completed, 'var(--success)')}
@@ -755,6 +759,29 @@ function renderQueueScreenFromCache() {
         } else {
             bannerOn.style.display = 'none';
             bannerOff.style.display = 'block';
+        }
+    }
+
+    // Reconcile the locally stored active camp with Firestore on sign-in so a
+    // camp ended on another device cannot keep accepting patients here.
+    async function validateStoredCamp() {
+        if (!activeCamp) return null;
+        try {
+            const fresh = await validateActiveCamp(activeCamp);
+            if (!fresh) {
+                activeCamp = null;
+                localStorage.removeItem('active_camp');
+                renderCampBanner();
+                return null;
+            }
+            activeCamp = { ...activeCamp, ...fresh };
+            localStorage.setItem('active_camp', JSON.stringify(activeCamp));
+            renderCampBanner();
+            return activeCamp;
+        } catch (err) {
+            // Offline or transient failure: keep the local camp usable.
+            console.warn('Could not validate stored camp:', err);
+            return activeCamp;
         }
     }
 
@@ -838,28 +865,50 @@ async function showCampSessionView() {
 
     // --- Dashboard Logic ---
     function renderDashboard() {
-        const list = document.getElementById('membersList');
-        list.innerHTML = "";
+ const list = document.getElementById('membersList');
+ const summary = document.getElementById('dashboardSummary');
+ const countLabel = document.getElementById('memberCountLabel');
+ if (summary) {
+ summary.innerText = members.length === 0
+ ? 'No profiles yet'
+ : members.length + (members.length === 1 ? ' profile' : ' profiles');
+ }
+ if (countLabel) {
+ countLabel.innerText = members.length === 0 ? 'Add your first' : members.length + ' total';
+ }
+ list.innerHTML = "";
 
-        if (members.length === 0) {
-            list.innerHTML = `<div style="text-align:center; margin-top:50px; opacity:0.5;"><p>No members yet.</p></div>`;
-            return;
-        }
+ if (members.length === 0) {
+ list.innerHTML = `
+ <div class="empty-state">
+ <div class="empty-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="#i-users"></use></svg></div>
+ <h3>No family profiles yet</h3>
+ <p>Add someone you care for to track vaccinations, check-ups, and camp visits.</p>
+ <button class="btn-primary" data-action="show-screen" data-screen="add-member">Add a profile</button>
+ </div>
+ `;
+ return;
+ }
 
-        members.forEach((m, idx) => {
-            list.innerHTML += `
-                <div class="member-card" data-action="open-member" data-patient-id="${m.patientId}">
-                    <div>
-                        <h3 style="color:white; margin-bottom: 4px;">${escapeHtml(m.name)}</h3>
-                        <span style="font-size: 13px; color: var(--text-secondary);">${escapeHtml(m.relation)}</span>
-                    </div>
-                    <span style="font-size: 18px; font-weight: 700; color: var(--accent-secondary);">${escapeHtml(ageLabel(m))}</span>
-                </div>
-            `;
-        });
-    }
+ members.forEach((m) => {
+ const name = String(m.name || 'Unnamed');
+ const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('') || '+';
+ const relation = m.relation ? escapeHtml(m.relation) : 'Family member';
+ list.innerHTML += `
+ <button type="button" class="member-card" data-action="open-member" data-patient-id="${m.patientId}">
+ <div class="member-avatar" aria-hidden="true">${escapeHtml(initials)}</div>
+ <div class="member-info">
+ <h3>${escapeHtml(name)}</h3>
+ <div class="member-meta"><span>${relation}</span><span class="dot"></span><span>${escapeHtml(ageLabel(m))} old</span></div>
+ </div>
+ <span class="member-age">${escapeHtml(ageLabel(m))}</span>
+ <span class="member-chevron"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+ </button>
+ `;
+ });
+}
 
-    function ageLabel(patient) {
+function ageLabel(patient) {
     const months = ageInMonths(patient);
     if (months !== null && months < 24) return months + ' mo';
     const age = months !== null ? Math.floor(months / 12) : Number(patient.age);
@@ -867,7 +916,17 @@ async function showCampSessionView() {
 }
 
 // ✅ FIX: basic input validation (name not empty, age in sane range)
-    function addMember(e) {
+function updatePregnancyVisibility() {
+const sexField = document.getElementById('mSex');
+const group = document.getElementById('pregnancyGroup');
+const statusField = document.getElementById('mPregnancyStatus');
+if (!sexField || !group) return;
+const isFemale = sexField.value === 'female';
+group.style.display = isFemale ? 'block' : 'none';
+if (!isFemale && statusField) statusField.value = '';
+}
+
+function addMember(e) {
     if (activeCamp && activeCamp.readOnly) {
         alert('This past camp is read-only. Reopen it before adding patients.');
         return;
@@ -932,7 +991,7 @@ vaccinations: []
     document.getElementById('mDob').value = "";
     document.getElementById('mSex').value = "";
     document.getElementById('mPregnancyStatus').value = "";
-    document.getElementById('pregnancyGroup').style.display = 'none';
+    updatePregnancyVisibility();
         renderDashboard();
         showScreen('dashboard');
     }
@@ -951,7 +1010,7 @@ vaccinations: []
     document.getElementById('mSex').value = m.sex || '';
     document.getElementById('mPregnancyStatus').value = m.pregnancyStatus || '';
     document.getElementById('mRelation').value = m.relation || '';
-    document.getElementById('pregnancyGroup').style.display = m.sex === 'female' ? '' : 'none';
+    updatePregnancyVisibility();
     showScreen('add-member', true);
 }
 
@@ -1053,12 +1112,12 @@ function renderPatientQr(patientId) {
     list.innerHTML = "";
 
     if (m.reminders && m.reminders.length > 0) {
-        list.innerHTML += '<h4 style="margin:10px 0; color:var(--accent-primary);">My Reminders</h4>';
+        list.innerHTML += '<h4 class="section-title" style="margin-top:0;">My Reminders</h4>';
         m.reminders.forEach((r) => {
             list.innerHTML += `
             <div class="list-item custom">
                 <div>
-                    <h4 style="color:white; margin-bottom:4px;">${escapeHtml(r.title)}</h4>
+                    <h4>${escapeHtml(r.title)}</h4>
                     <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(r.frequency || r.freq || '')}</span>
                 </div>
                 <button class="delete-btn" data-action="delete-custom-reminder" data-item-id="${escapeHtml(r.id)}">🗑️</button>
@@ -1067,7 +1126,7 @@ function renderPatientQr(patientId) {
         });
     }
 
-    list.innerHTML += '<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>';
+    list.innerHTML += '<h4 class="section-title">Suggested</h4>';
 
     let autoChecks = [];
     if (age < 12) autoChecks = [{t:"Growth Check", f:"6 Months"}, {t:"Dental", f:"Yearly"}];
@@ -1078,7 +1137,7 @@ function renderPatientQr(patientId) {
         list.innerHTML += `
         <div class="list-item">
             <div>
-                <h4 style="color:white; margin-bottom:4px;">${escapeHtml(c.t)}</h4>
+                <h4>${escapeHtml(c.t)}</h4>
                 <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(c.f)}</span>
             </div>
         </div>
@@ -1162,12 +1221,12 @@ function deleteCustomReminder(itemId) {
     list.innerHTML = "";
 
     if (m.vaccinations && m.vaccinations.length > 0) {
-        list.innerHTML += '<h4 style="margin:10px 0; color:var(--accent-primary);">My Vaccinations</h4>';
+        list.innerHTML += '<h4 class="section-title" style="margin-top:0;">My Vaccinations</h4>';
         m.vaccinations.forEach((v) => {
             list.innerHTML += `
             <div class="list-item custom">
                 <div>
-                    <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.title)}</h4>
+                    <h4>${escapeHtml(v.title)}</h4>
                     <span style="font-size:13px; color:var(--text-secondary);">${escapeHtml(v.status)}</span>
                 </div>
                 <button class="delete-btn" data-action="delete-custom-vax" data-item-id="${escapeHtml(v.id)}">🗑️</button>
@@ -1176,7 +1235,7 @@ function deleteCustomReminder(itemId) {
         });
     }
 
-    list.innerHTML += '<h4 style="margin:20px 0 10px 0; color:var(--accent-secondary);">Suggested</h4>';
+    list.innerHTML += '<h4 class="section-title">Suggested</h4>';
 
     let vax = [];
     if (age < 18) vax = [{t:"Flu Shot", s:"Yearly"}, {t:"Tetanus", s:"Due"}];
@@ -1186,8 +1245,8 @@ function deleteCustomReminder(itemId) {
         list.innerHTML += `
         <div class="list-item">
             <div>
-                <h4 style="color:white; margin-bottom:4px;">${escapeHtml(v.t)}</h4>
-                <span style="font-size:12px; background:rgba(255,255,255,0.1); padding:4px 8px; border-radius:4px; color:var(--text-secondary);">${escapeHtml(v.s)}</span>
+                <h4>${escapeHtml(v.t)}</h4>
+                <span class="status-pill">${escapeHtml(v.s)}</span>
             </div>
         </div>
         `;
@@ -1549,6 +1608,7 @@ function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
         'open-member': ({ patientId }) => openMember(patientId),
         'delete-member': () => deleteMember(),
     'edit-member': () => showEditMember(getCurrentPatientId()),
+ 'handle-sex-change': () => updatePregnancyVisibility(),
         'save-emergency-number': () => saveEmergencyNumber(),
         'call-emergency': () => callEmergency(),
         // checkups

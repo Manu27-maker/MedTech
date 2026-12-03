@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MedTech" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0f172a</item>
-        <item name="android:statusBarColor">#0f172a</item>
-        <item name="android:navigationBarColor">#0f172a</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <style name="Theme.MedTech" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#ECFEFF</item>
+        <item name="android:colorAccent">#0E7490</item>
+        <item name="android:statusBarColor">#ECFEFF</item>
+        <item name="android:navigationBarColor">#ECFEFF</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

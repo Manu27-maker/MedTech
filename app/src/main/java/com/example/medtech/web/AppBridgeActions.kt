@@ -59,7 +59,12 @@ class AppBridgeActions(private val activity: MainActivity) {
             ok()
         }
 
-        bridge.addAction("dial") { payload ->
+        bridge.addAction("theme.apply") { payload ->
+ activity.applyWebTheme(payload.optBoolean("dark", false))
+ JSONObject().put("ok", true)
+ }
+
+ bridge.addAction("dial") { payload ->
             val number = payload.optString("number").trim()
             require(number.isNotEmpty()) { "number is required" }
             val opened = activity.openDialer(number)

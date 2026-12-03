@@ -26,6 +26,9 @@ no server-rendered page.
 - **Admin console** — claim-gated, paginated review of camps and personal
   records, PHI masked by default, typed-name confirmation and fresh ID token
   before deletion, and an append-only, best-effort `auditLogs` trail.
+- **Light, dark, or system theme** — one-tap switch on the dashboard and an
+  Appearance control in Settings; the choice is saved locally and the Android
+  system bars follow the active palette.
 - **Hardened WebView** — origin-scoped JSON bridge, no JavaScript interface in
   modern WebViews, CSP with no inline scripts, navigation/asset allowlists, and
   health data excluded from Android backups.
@@ -52,6 +55,8 @@ app/src/main/assets/
   css/app.css           styling
   js/app.js             app controller and screen wiring
   js/bridge.js          request/response/event client (10 s timeout)
+  js/theme-init.js      pre-paint light/dark preference boot
+  js/theme.js           theme preference, controls, native system bars
   js/state.js           members and current patient
   js/patients.js        patient schema, merge, age helpers
   js/reminders.js       reminder schema and recurrence math
@@ -88,6 +93,7 @@ Only these actions are registered:
 - `dial`
 - `permission.notification.request`
 - `permission.camera.request`
+- `theme.apply`
 
 `notification.schedule` accepts
 `{ id, patientId, title, body, triggerAtMillis, recurrence }`, where recurrence

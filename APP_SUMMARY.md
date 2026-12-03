@@ -1,6 +1,6 @@
 # MedTech — App Summary
 
-**Reviewed:** December 2, 2026
+**Reviewed:** December 3, 2026
 **App identity:** MedTech / “MedTech AI”
 **Android application ID:** `com.example.medtech`
 
@@ -104,6 +104,16 @@ general recursive deletion of unknown or future subcollections.
 - Local changes are merged into cloud updates by stable patient/item IDs, so a
   cloud refresh does not duplicate or resurrect deleted records.
 
+### Appearance and accessibility
+
+- A dashboard button and a Settings appearance control switch between **Light**,
+  **Dark**, and **System**. The choice persists across launches; System follows
+  the phone setting and updates live.
+- Android status and navigation bars switch their background and icon contrast
+  with the active palette.
+- Controls use a minimum 44×44 touch target, visible focus rings, semantic
+  button labels, and reduced-motion fallbacks.
+
 ### Symptom checker
 
 The screen is named “Symptom Checker” and provides general responses for a set of
@@ -155,7 +165,7 @@ replace professional medical advice or emergency care.
 
 ## Current validation status
 
-- JavaScript unit suite: **46/46 passing** (`npm run test:js`).
+- JavaScript unit suite: **51/51 passing** (`npm run test:js`).
 - Firestore Security Rules suite: **11/11 passing** against the local emulator
   with demo project ID `demo-medtech` (`npm run test:rules`).
 - Android: `lint testDebugUnitTest :app:assembleRelease` **BUILD SUCCESSFUL** on

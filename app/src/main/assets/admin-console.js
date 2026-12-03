@@ -79,7 +79,7 @@ function renderAdminCamps() {
         return `
             <div class="list-item" style="align-items:flex-start; gap:12px;">
                 <div style="min-width:0; flex:1;">
-                    <h4 style="color:white; margin-bottom:5px;">${app.escapeHtml(camp.name || 'Unnamed camp')}</h4>
+                    <h4 style="margin-bottom:5px;">${app.escapeHtml(camp.name || 'Unnamed camp')}</h4>
                     <div style="font-size:12px; color:var(--text-secondary);">${app.escapeHtml(location)}</div>
                     <div style="font-size:11px; color:var(--text-secondary); margin-top:5px;">ID: ${app.escapeHtml(camp.id)}</div>
                     <div style="font-size:11px; color:var(--text-secondary);">Owner: ${app.escapeHtml(owner)}</div>

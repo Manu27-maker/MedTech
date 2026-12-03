@@ -347,7 +347,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Called from the bridge when the person taps "Sign in with Google".
+    // Called by the page whenever the effective light/dark palette changes.
+ fun applyWebTheme(dark: Boolean) {
+ runOnUiThread {
+ val barColor = if (dark) 0xFF04141A.toInt() else 0xFFECFEFF.toInt()
+ window.statusBarColor = barColor
+ window.navigationBarColor = barColor
+ WindowCompat.getInsetsController(window, window.decorView).apply {
+ isAppearanceLightStatusBars = !dark
+ isAppearanceLightNavigationBars = !dark
+ }
+ }
+ }
+
+ // Called from the bridge when the person taps "Sign in with Google".
     fun signInWithGoogle() {
         if (googleSignInInProgress) {
             Log.w("MedTech", "signInWithGoogle called while already in progress, ignoring.")
