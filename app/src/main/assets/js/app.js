@@ -415,10 +415,52 @@ window.onload = () => {
         setTimeout(proceedPastSplash, 3000); // fallback: proceed anyway after 3s
     };
 
-    function showScreen(id) {
+    // --- SCREEN NAVIGATION ---
+    // Screens are real views, not browser history entries. Keep an in-app stack so
+    // Android's system back button returns to the previous screen instead of
+    // closing the whole app.
+    const ROOT_SCREENS = new Set(['splash', 'auth-screen', 'dashboard']);
+    let screenHistory = [];
+    let currentScreenId = document.querySelector('.screen.active')?.id || 'splash';
+
+    function showScreen(id, options = {}) {
+        const target = document.getElementById(id);
+        if (!target) {
+            console.warn('Unknown screen:', id);
+            return false;
+        }
+        const previous = currentScreenId;
+        if (id !== previous) {
+            if (options.fromHistory) {
+                // The stack was already popped by navigateBack(); do not record it again.
+            } else if (ROOT_SCREENS.has(id)) {
+                // Returning to a root screen always starts a fresh navigation trail.
+                screenHistory = [];
+            } else if (screenHistory.lastIndexOf(id) !== -1) {
+                // Navigating forward to an older screen (e.g. Save -> list) trims the
+                // screens that were opened on top of it.
+                screenHistory.length = screenHistory.lastIndexOf(id);
+            } else if (previous === 'dashboard' || (previous && !ROOT_SCREENS.has(previous))) {
+                screenHistory.push(previous);
+            }
+        }
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-        document.getElementById(id).classList.add('active');
+        target.classList.add('active');
+        currentScreenId = id;
+        return true;
     }
+
+    function navigateBack() {
+        const current = currentScreenId;
+        if (!current || ROOT_SCREENS.has(current)) return false;
+        if (current === 'scan-qr') stopQrScanner();
+        const previous = screenHistory.pop();
+        showScreen(previous || 'dashboard', { fromHistory: true });
+        return true;
+    }
+
+    // Invoked from MainActivity when Android's system back gesture is used.
+    window.MedTechBack = () => navigateBack();
 
     function saveMembers() {
         localStorage.setItem('medtech_members', JSON.stringify(members));
@@ -1581,6 +1623,7 @@ function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
         'handle-logout': () => handleLogout(),
         // navigation
         'show-screen': ({ screen }) => showScreen(screen),
+        'navigate-back': () => navigateBack(),
         'open-queue-screen': () => openQueueScreen(),
         'open-analytics-screen': () => openAnalyticsScreen(),
         'open-scan-qr': () => openScanQrScreen(),

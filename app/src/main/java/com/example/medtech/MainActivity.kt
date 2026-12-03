@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingOpenNotification: JSONObject? = null
     @Volatile private var googleSignInInProgress = false
+    private var backPressedInFlight = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -307,7 +308,18 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else finish()
+                // Ask the web UI to pop its in-app screen stack first. Only close
+                // the activity when the page reports that no previous screen remains.
+                if (backPressedInFlight) return
+                backPressedInFlight = true
+                webView.evaluateJavascript(
+                    "(function(){try{return !!(window.MedTechBack && window.MedTechBack());}catch(e){return false;}})()"
+                ) { result ->
+                    backPressedInFlight = false
+                    if (result != "true") {
+                        if (webView.canGoBack()) webView.goBack() else finish()
+                    }
+                }
             }
         })
     }

@@ -113,6 +113,10 @@ general recursive deletion of unknown or future subcollections.
   with the active palette.
 - Controls use a minimum 44×44 touch target, visible focus rings, semantic
   button labels, and reduced-motion fallbacks.
+- A custom adaptive launcher icon uses the same heart-and-pulse mark as the app,
+  with rounded and legacy-density fallbacks.
+- System back and header back controls pop an in-app screen stack; the activity
+  finishes only when the dashboard is the current screen.
 
 ### Symptom checker
 
@@ -165,7 +169,7 @@ replace professional medical advice or emergency care.
 
 ## Current validation status
 
-- JavaScript unit suite: **51/51 passing** (`npm run test:js`).
+- JavaScript unit suite: **57/57 passing** (`npm run test:js`).
 - Firestore Security Rules suite: **11/11 passing** against the local emulator
   with demo project ID `demo-medtech` (`npm run test:rules`).
 - Android: `lint testDebugUnitTest :app:assembleRelease` **BUILD SUCCESSFUL** on

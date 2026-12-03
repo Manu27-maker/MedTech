@@ -29,6 +29,10 @@ no server-rendered page.
 - **Light, dark, or system theme** — one-tap switch on the dashboard and an
   Appearance control in Settings; the choice is saved locally and the Android
   system bars follow the active palette.
+- **In-app back navigation** — the Android back gesture and header arrows pop
+  the current screen stack; the app closes only from the dashboard.
+- **Custom launcher icon** — an adaptive heart-and-pulse mark with raster
+  fallbacks for older Android launchers.
 - **Hardened WebView** — origin-scoped JSON bridge, no JavaScript interface in
   modern WebViews, CSP with no inline scripts, navigation/asset allowlists, and
   health data excluded from Android backups.
