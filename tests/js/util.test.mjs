@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, newId, clampInt } from '../../app/src/main/assets/js/util.js';
+import { escapeHtml, newId, clampInt, stripUndefined } from '../../app/src/main/assets/js/util.js';
 
 test('escapeHtml escapes markup', () => {
   assert.equal(escapeHtml('<script>"x"</script>'), '&lt;script&gt;&quot;x&quot;&lt;/script&gt;');
@@ -55,4 +55,20 @@ test('clampInt integer-clamps parsed floats', () => {
   assert.equal(clampInt(9.99, 0, 10), 9);
   assert.equal(clampInt('-2.5', 0, 10), 0);
   assert.equal(clampInt(10.5, 0, 10), 10);
+});
+
+test('stripUndefined removes undefined fields recursively', () => {
+  const clean = stripUndefined({
+    name: 'Asha',
+    createdAt: undefined,
+    nested: { keep: 1, drop: undefined },
+    list: [1, undefined, { drop: undefined, keep: 2 }]
+  });
+  assert.deepEqual(clean, { name: 'Asha', nested: { keep: 1 }, list: [1, { keep: 2 }] });
+});
+
+test('stripUndefined leaves class instances untouched', () => {
+  class Marker {}
+  const marker = new Marker();
+  assert.equal(stripUndefined({ marker }).marker, marker);
 });

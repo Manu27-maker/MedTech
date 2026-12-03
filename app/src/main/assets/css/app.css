@@ -147,8 +147,8 @@ h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.15; }
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 14px;
-    min-height: calc(64px + env(safe-area-inset-top, 0px));
+    padding: 14px 18px;
+    min-height: 64px;
 background: var(--bg-glass);
 -webkit-backdrop-filter: blur(20px) saturate(140%);
 backdrop-filter: blur(20px) saturate(140%);
@@ -201,7 +201,7 @@ border-bottom: 1px solid var(--header-border);
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
-    padding: 20px 20px calc(110px + env(safe-area-inset-bottom, 0px));
+    padding: 20px 20px 110px;
     scrollbar-width: none;
 }
 .content-scroll::-webkit-scrollbar { width: 0; height: 0; }
@@ -591,7 +591,7 @@ color: var(--text-primary);
 .fab-add {
     position: absolute;
     right: 22px;
-    bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+    bottom: 22px;
     width: 60px;
     height: 60px;
 border: 1px solid var(--glass-border);
@@ -599,6 +599,8 @@ border-radius: 20px;
 background: var(--accent-gradient);
 color: var(--on-accent);
     display: grid;
+    justify-content: center;
+    align-content: center;
     place-items: center;
     box-shadow: 0 12px 26px var(--shadow-tint-strong);
     cursor: pointer;
@@ -946,7 +948,7 @@ color: var(--user-msg-text);
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 16px 12px;
     background: linear-gradient(to top, var(--bg-app) 62%, var(--fade-halo));
     flex: none;
 }

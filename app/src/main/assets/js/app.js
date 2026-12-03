@@ -1,4 +1,4 @@
-    import { escapeHtml, newId, clampInt } from './util.js';
+    import { escapeHtml, newId, clampInt, stripUndefined } from './util.js';
     import { installActionDelegation, registerActions } from './ui.js';
     import { QRCode, Html5Qrcode } from '../vendor/qr-bundle.js';
 import { bridge, isBridgeTransportAvailable } from './bridge.js';
@@ -492,7 +492,7 @@ if (currentMember) {
         if (!firebaseReady || !currentUser) return; // offline/local-only fallback
         const { doc, setDoc } = window.firebaseFns;
         const ref = doc(patientCollectionRef(), member.patientId);
-        setDoc(ref, member).catch((err) => {
+        setDoc(ref, stripUndefined(member)).catch((err) => {
             console.warn('Failed to sync patient to cloud:', err);
         });
     }
@@ -1346,6 +1346,23 @@ function showAddVaxForm() {
 }
 
 function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
+
+// Keep focused form fields above the on-screen keyboard. The native shell
+// shrinks the WebView when the IME opens; this also nudges scroll containers
+// once that resize has settled.
+document.addEventListener('focusin', (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLElement) || !field.matches('input, textarea, select')) return;
+    setTimeout(() => {
+        if (document.activeElement !== field) return;
+        if (field.closest('#ai-chat')) {
+            const history = document.getElementById('chatHistory');
+            if (history) history.scrollTop = history.scrollHeight;
+            return;
+        }
+        field.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+    }, 320);
+});
 
     function sendMessage() {
         const input = document.getElementById('userMsg');

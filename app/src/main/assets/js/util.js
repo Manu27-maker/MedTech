@@ -60,3 +60,27 @@ export function clampInt(value, min, max) {
   }
   return Math.min(Math.max(parsed, min), max);
 }
+
+/**
+ * Remove undefined values before handing an object to Firestore, which rejects
+ * them with an invalid-argument error. Class instances (for example Firestore
+ * timestamps or field values) are preserved by reference.
+ *
+ * @param {unknown} value
+ * @returns {unknown}
+ */
+export function stripUndefined(value) {
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== undefined).map((item) => stripUndefined(item));
+  }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const clean = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item !== undefined) {
+        clean[key] = stripUndefined(item);
+      }
+    }
+    return clean;
+  }
+  return value;
+}

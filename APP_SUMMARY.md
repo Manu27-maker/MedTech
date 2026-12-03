@@ -35,7 +35,9 @@ current state visible.
 - Add a profile with name, relationship, and either a date of birth or a legacy
   age. Sex and pregnancy status are optional; pregnancy status is shown only for
   female profiles.
-- Edit or delete profiles from the “My Family” dashboard.
+- Edit or delete profiles from the “My Family” dashboard. Edits persist even
+  when an older local profile has no creation timestamp; cloud writes omit
+  undefined fields instead of failing.
 - Display months, rather than years, for infants under two.
 - Give each profile a generated patient ID and QR code; scan a patient QR code
   with the Android camera to open the corresponding profile.
@@ -117,6 +119,8 @@ general recursive deletion of unknown or future subcollections.
   with rounded and legacy-density fallbacks.
 - System back and header back controls pop an in-app screen stack; the activity
   finishes only when the dashboard is the current screen.
+- The WebView is laid out inside the status and navigation bars, and the native
+  shell applies keyboard insets so inputs stay visible when the IME opens.
 
 ### Symptom checker
 
@@ -169,7 +173,7 @@ replace professional medical advice or emergency care.
 
 ## Current validation status
 
-- JavaScript unit suite: **57/57 passing** (`npm run test:js`).
+- JavaScript unit suite: **64/64 passing** (`npm run test:js`).
 - Firestore Security Rules suite: **11/11 passing** against the local emulator
   with demo project ID `demo-medtech` (`npm run test:rules`).
 - Android: `lint testDebugUnitTest :app:assembleRelease` **BUILD SUCCESSFUL** on

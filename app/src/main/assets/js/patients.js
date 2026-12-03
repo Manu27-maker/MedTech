@@ -16,6 +16,7 @@ export function patientSchema(input = {}) {
         pregnancyStatus: String(input.pregnancyStatus || '').trim(),
         age: Number.isFinite(ageValue) && ageValue >= 0 ? ageValue : (dob ? ageFromDob(dob, now) : 0),
         schemaVersion: 3,
+        createdAt: input.createdAt || now,
         updatedAt: input.updatedAt || now
     };
 }

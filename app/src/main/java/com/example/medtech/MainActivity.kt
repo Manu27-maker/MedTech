@@ -13,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,7 @@ import java.io.ByteArrayInputStream
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private lateinit var rootView: FrameLayout
     private lateinit var googleSignInClient: GoogleSignInClient
     private lateinit var bridge: WebBridge
 
@@ -294,15 +296,36 @@ class MainActivity : ComponentActivity() {
         }
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/medtech.html")
-        setContentView(webView)
 
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        // Keep the WebView inside the safe area. Padding the root (rather than the
+        // WebView itself) shrinks the actual viewport, so 100dvh content cannot
+        // draw under the status bar, navigation bar, or the on-screen keyboard.
+        rootView = FrameLayout(this).apply {
+            setBackgroundColor(0xFFECFEFF.toInt())
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        setContentView(rootView)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(
+                bars.left,
+                bars.top,
+                bars.right,
+                maxOf(bars.bottom, ime.bottom)
+            )
             insets
         }
+        ViewCompat.requestApplyInsets(rootView)
 
         handleNotificationIntent(intent)
 
@@ -365,6 +388,7 @@ class MainActivity : ComponentActivity() {
  val barColor = if (dark) 0xFF04141A.toInt() else 0xFFECFEFF.toInt()
  window.statusBarColor = barColor
  window.navigationBarColor = barColor
+ if (::rootView.isInitialized) rootView.setBackgroundColor(barColor)
  WindowCompat.getInsetsController(window, window.decorView).apply {
  isAppearanceLightStatusBars = !dark
  isAppearanceLightNavigationBars = !dark

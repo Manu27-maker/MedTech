@@ -31,6 +31,9 @@ no server-rendered page.
   system bars follow the active palette.
 - **In-app back navigation** — the Android back gesture and header arrows pop
   the current screen stack; the app closes only from the dashboard.
+- **Safe areas and keyboard** — the WebView sits inside the status and
+  navigation bars, and its viewport shrinks with the keyboard so form fields and
+  the symptom-checker input stay visible.
 - **Custom launcher icon** — an adaptive heart-and-pulse mark with raster
   fallbacks for older Android launchers.
 - **Hardened WebView** — origin-scoped JSON bridge, no JavaScript interface in

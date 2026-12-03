@@ -43,6 +43,12 @@ test('patientSchema keeps dob and optional sex', () => {
     assert.equal(patient.dob, '2025-01-15');
     assert.equal(patient.sex, 'female');
     assert.equal(patient.schemaVersion, 3);
+    assert.ok(patient.createdAt > 0);
+});
+
+test('patientSchema preserves an existing createdAt', () => {
+    const patient = patientSchema({ patientId: 'p1', name: 'Asha', createdAt: 123 });
+    assert.equal(patient.createdAt, 123);
 });
 
 test('ageInMonths handles infants', () => {
