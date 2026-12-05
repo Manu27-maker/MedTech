@@ -29,6 +29,10 @@ current state visible.
 - A trusted Firebase Auth `doctor: true` custom claim enables doctor-only queue
   controls in the interface. A trusted `admin: true` claim reveals the Admin
   Console.
+- A local-only web Admin Console (`npm run admin:start`,
+  `http://localhost:4173`) uses the same account and `admin: true` claim for camp
+  review, patient/queue inspection, cascade camp deletion, and audit review on a
+  desktop browser.
 
 ### Family and patient profiles
 
@@ -176,7 +180,8 @@ replace professional medical advice or emergency care.
 
 ## Current validation status
 
-- JavaScript unit suite: **67/67 passing** (`npm run test:js`).
+- JavaScript unit suite: **77/77 passing** (`npm run test:js`), including the
+  local web Admin Console helpers and cascade-deletion order.
 - Firestore Security Rules suite: **11/11 passing** against the local emulator
   with demo project ID `demo-medtech` (`npm run test:rules`).
 - Android: `lint testDebugUnitTest :app:assembleRelease` **BUILD SUCCESSFUL** on

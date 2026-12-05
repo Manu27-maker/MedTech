@@ -21,3 +21,6 @@ serviceAccountKey*.json
 keystore.properties
 *.jks
 *.keystore
+
+# Generated local admin console
+admin-web/dist/

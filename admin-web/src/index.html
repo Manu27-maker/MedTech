@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="referrer" content="no-referrer">
+    <title>MedTech Admin</title>
+    <link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body>
+<svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.8-2.9 8.2-7 10-4.1-1.8-7-5.2-7-10V6l7-3z"/><path d="M12 8v7M8.5 11.5h7"/></symbol>
+    <symbol id="i-camp" viewBox="0 0 24 24"><path d="M4 20h16M6 20V9l6-4 6 4v11"/><path d="M9 20v-6h6v6"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-2a5.5 5.5 0 0111 0v2M16 5.5a3 3 0 010 5.8M17 14a5 5 0 013.5 4.8V20"/></symbol>
+    <symbol id="i-audit" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.4 5.7"/><path d="M20 4v7h-7"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 018.5 4 8.5 8.5 0 1020 15.5z"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3L12 4z"/><path d="M12 9v5M12 17.5v.5"/></symbol>
+</svg>
+
+<section class="auth" id="authView">
+    <div class="auth-glow auth-glow-a"></div>
+    <div class="auth-glow auth-glow-b"></div>
+    <div class="auth-panel">
+        <div class="brand brand-large">
+            <span class="brand-mark"><svg class="icon"><use href="#i-shield"></use></svg></span>
+            <span><strong>MedTech</strong><small>Administration</small></span>
+        </div>
+        <div class="auth-copy">
+            <span class="eyebrow">Local console</span>
+            <h1>Health camp oversight,<br>without the phone.</h1>
+            <p>Sign in with an administrator account to review camps, patient records, and audit activity. This console runs only on this computer.</p>
+        </div>
+        <form class="auth-form" id="loginForm" novalidate>
+            <label class="field"><span>Email</span><input id="loginEmail" type="email" autocomplete="username" placeholder="admin@example.com" required></label>
+            <label class="field"><span>Password</span><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required></label>
+            <button class="btn btn-primary btn-block" id="loginButton" type="submit">Sign in</button>
+        </form>
+        <div class="divider"><span>or</span></div>
+        <button class="btn btn-secondary btn-block" id="googleButton" type="button">
+            <svg class="google-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.5 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 01-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.8l-3.5-2.7c-1 .7-2.2 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.6H2.1V17A11 11 0 0012 23z"/><path fill="#FBBC05" d="M5.7 14c-.2-.7-.4-1.4-.4-2s.1-1.4.4-2V7.3H2.1A11 11 0 002 12c0 1.8.4 3.4 1.1 4.9L5.7 14z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.2 1.6l3.1-3A10.5 10.5 0 0012 1 11 11 0 002.1 7.3L5.7 10C6.6 7.3 9.1 5.4 12 5.4z"/></svg>
+            Continue with Google
+        </button>
+        <p class="auth-message" id="authMessage" role="status"></p>
+        <p class="auth-footnote">Access requires the Firebase custom claim <code>admin: true</code>. Your session stays in this browser.</p>
+    </div>
+</section>
+
+<div class="app" id="appView" hidden>
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark"><svg class="icon"><use href="#i-shield"></use></svg></span>
+            <span><strong>MedTech</strong><small>Administration</small></span>
+        </div>
+        <nav class="nav" aria-label="Admin sections">
+            <button class="nav-item is-active" data-view="camps" type="button"><svg class="icon"><use href="#i-camp"></use></svg><span>Camps</span></button>
+            <button class="nav-item" data-view="personal" type="button"><svg class="icon"><use href="#i-users"></use></svg><span>Personal records</span></button>
+            <button class="nav-item" data-view="audit" type="button"><svg class="icon"><use href="#i-audit"></use></svg><span>Audit log</span></button>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="local-badge"><span class="pulse-dot"></span><span><strong>Local only</strong><small>127.0.0.1</small></span></div>
+            <button class="icon-button" id="themeButton" type="button" aria-label="Switch theme"><svg class="icon"><use href="#i-moon"></use></svg></button>
+        </div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <span class="eyebrow" id="pageEyebrow">Workspace</span>
+                <h1 id="pageTitle">Camps</h1>
+            </div>
+            <div class="topbar-actions">
+                <div class="user-chip"><span class="avatar" id="userInitials">A</span><span><strong id="userEmail">Administrator</strong><small>Admin claim verified</small></span></div>
+                <button class="icon-button" id="signOutButton" type="button" aria-label="Sign out"><svg class="icon"><use href="#i-logout"></use></svg></button>
+            </div>
+        </header>
+        <div class="global-alert" id="globalError" role="alert" hidden></div>
+
+        <section class="view" id="campsView">
+            <div class="hero">
+                <div class="hero-copy"><span class="eyebrow">Camp operations</span><h2>Every camp, one clear view.</h2><p>Search across all camps, inspect registrations, or permanently remove a camp and its records.</p></div>
+                <div class="hero-stat"><strong id="heroCampCount">—</strong><span>camps loaded</span></div>
+            </div>
+            <div class="metrics" id="metrics">
+                <article class="metric"><span class="metric-icon"><svg class="icon"><use href="#i-camp"></use></svg></span><div><strong id="metricCamps">—</strong><span>Total camps</span></div></article>
+                <article class="metric"><span class="metric-icon metric-green"><svg class="icon"><use href="#i-shield"></use></svg></span><div><strong id="metricActive">—</strong><span>Active camps</span></div></article>
+                <article class="metric"><span class="metric-icon metric-amber"><svg class="icon"><use href="#i-users"></use></svg></span><div><strong id="metricPatients">—</strong><span>Registered patients</span></div></article>
+                <article class="metric"><span class="metric-icon metric-slate"><svg class="icon"><use href="#i-audit"></use></svg></span><div><strong id="metricEnded">—</strong><span>Ended camps</span></div></article>
+            </div>
+            <div class="panel">
+                <div class="panel-head">
+                    <div><h3>Camps</h3><p id="campCount">Loading camps…</p></div>
+                    <div class="panel-tools">
+                        <label class="search"><svg class="icon"><use href="#i-search"></use></svg><input id="campSearch" type="search" placeholder="Search name, place, ID, or owner" aria-label="Search camps"></label>
+                        <button class="btn btn-quiet" id="refreshCamps" type="button"><svg class="icon"><use href="#i-refresh"></use></svg>Refresh</button>
+                    </div>
+                </div>
+                <div class="status-line" id="campStatus" role="status"></div>
+                <div class="camp-list" id="campList"></div>
+            </div>
+        </section>
+
+        <section class="view" id="campDetailView" hidden>
+            <button class="back-link" id="detailBack" type="button"><svg class="icon"><use href="#i-arrow-left"></use></svg>All camps</button>
+            <div class="detail-head">
+                <div><span class="status-badge" id="detailStatus">Active</span><h2 id="detailName">Camp</h2><p id="detailMeta"></p></div>
+                <div class="detail-summary"><div><strong id="detailPatientsCount">0</strong><span>patients</span></div><div><strong id="detailQueueCount">0</strong><span>in queue</span></div><div><strong id="detailLastToken">0</strong><span>last token</span></div></div>
+            </div>
+            <div class="panel records-panel">
+                <div class="panel-head"><div><h3>Patient records</h3><p>Sensitive fields stay masked until revealed.</p></div></div>
+                <div class="status-line" id="detailStatusLine" role="status"></div>
+                <div class="record-list" id="detailPatients"></div>
+            </div>
+            <div class="panel records-panel">
+                <div class="panel-head"><div><h3>Consultation queue</h3><p>Token order and current status.</p></div></div>
+                <div class="record-list" id="detailQueue"></div>
+            </div>
+            <div class="panel danger-panel">
+                <div class="danger-copy"><span class="danger-icon"><svg class="icon"><use href="#i-trash"></use></svg></span><div><h3>Delete this camp</h3><p id="deleteCampSummary">This permanently removes the camp and all of its patient and queue records.</p><p class="danger-warning">This cannot be undone. An audit entry will be recorded.</p></div></div>
+                <div class="danger-form">
+                    <label class="field"><span>Type <strong id="deleteCampNameHint">the camp name</strong> to confirm</span><input id="deleteCampName" type="text" autocomplete="off" placeholder="Camp name"></label>
+                    <button class="btn btn-danger" id="deleteCampButton" type="button" disabled><svg class="icon"><use href="#i-trash"></use></svg>Permanently delete camp</button>
+                    <p class="status-line" id="deleteCampMessage" role="status"></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="view" id="personalView" hidden>
+            <div class="section-head"><div><span class="eyebrow">Across all accounts</span><h2>Personal patient records</h2><p>Administrator read-only view. Names and contact details are masked by default.</p></div><button class="btn btn-quiet" id="loadPersonal" type="button"><svg class="icon"><use href="#i-refresh"></use></svg>Reload</button></div>
+            <div class="panel">
+                <div class="panel-head"><div><h3>Records</h3><p id="personalCount">Not loaded yet</p></div><label class="search"><svg class="icon"><use href="#i-search"></use></svg><input id="personalSearch" type="search" placeholder="Search patient or account" aria-label="Search personal records"></label></div>
+                <div class="status-line" id="personalStatus" role="status"></div>
+                <div class="record-list" id="personalList"></div>
+            </div>
+        </section>
+
+        <section class="view" id="auditView" hidden>
+            <div class="section-head"><div><span class="eyebrow">Accountability</span><h2>Audit log</h2><p>The most recent administrator actions recorded by this project.</p></div><button class="btn btn-quiet" id="refreshAudit" type="button"><svg class="icon"><use href="#i-refresh"></use></svg>Reload</button></div>
+            <div class="panel">
+                <div class="panel-head"><div><h3>Activity</h3><p id="auditCount">Not loaded yet</p></div></div>
+                <div class="status-line" id="auditStatus" role="status"></div>
+                <div class="audit-list" id="auditList"></div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="./assets/app.js"></script>
+</body>
+</html>

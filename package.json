@@ -6,7 +6,10 @@
   "scripts": {
     "build:vendor": "node tools/build-vendor.mjs",
     "test:js": "node --test \"tests/js/**/*.test.mjs\"",
-    "test:rules": "firebase emulators:exec --project demo-medtech --only firestore \"node --test tests/firestore.rules.test.cjs\""
+    "test:rules": "firebase emulators:exec --project demo-medtech --only firestore \"node --test tests/firestore.rules.test.cjs\"",
+    "admin:build": "node tools/build-admin-web.mjs",
+    "admin:serve": "node tools/serve-admin-web.mjs",
+    "admin:start": "npm run admin:build && npm run admin:serve"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

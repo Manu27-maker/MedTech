@@ -136,6 +136,20 @@ The checked-in `google-services.json` is required by the Google Services
 Gradle plugin. If you fork the project, use the package-rename steps below with
 your own Firebase Android app.
 
+### Local admin web console
+
+The Android app keeps its claim-gated Admin Console. For a larger desktop view,
+run the local-only web console:
+
+```bash
+npm run admin:start
+```
+
+Open <http://localhost:4173>. It binds to loopback only and uses the same
+Firebase project and `admin: true` claim. See
+[admin-web/README.md](admin-web/README.md) for sign-in, deletion, and privacy
+details.
+
 ## Build and test
 
 ```bash
