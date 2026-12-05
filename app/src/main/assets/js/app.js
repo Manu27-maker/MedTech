@@ -785,6 +785,11 @@ function renderAnalytics() {
     }
 
     // --- CAMP SESSION ---
+    let campStartInFlight = false;
+    let campHistoryCamps = [];
+    let campHistoryCursor = null;
+    let campHistoryLoading = false;
+
     function saveActiveCamp() {
         localStorage.setItem('active_camp', JSON.stringify(activeCamp));
         renderCampBanner();
@@ -827,30 +832,222 @@ function renderAnalytics() {
         }
     }
 
-    async function startCampSession() {
-    const name = document.getElementById('campName').value.trim();
-    const location = document.getElementById('campLocation').value.trim();
-    if (!name) return alert("Please enter a camp name.");
-
-    try {
-        await startCamp({ name, location });
-    } catch (err) {
-        console.warn('Failed to start camp:', err);
-        alert("Couldn't save the camp. Check your connection and try again.");
-        activeCamp = null;
-        localStorage.removeItem('active_camp');
-        renderCampBanner();
-        showCampSessionView();
-        return;
+    function watchActiveCamp() {
+        stopWatcher('camp');
+        if (!activeCamp) return;
+        campUnsubscribe = watchCamp(activeCamp.id, (camp, snapshot, error) => {
+            if (error) {
+                console.warn('Failed to watch active camp:', error);
+                renderSyncBadge('error');
+                return;
+            }
+            if (!camp) return;
+            activeCamp = { ...activeCamp, ...camp };
+            if (camp.status === 'ended') activeCamp.readOnly = true;
+            localStorage.setItem('active_camp', JSON.stringify(activeCamp));
+            renderCampBanner();
+            if (snapshot) renderSyncBadge(syncStatusFor(snapshot));
+        });
     }
-    document.getElementById('campName').value = "";
-    document.getElementById('campLocation').value = "";
-    prepareCampForOffline(); // prefetch camp, patients, and queue for offline use
-    showCampSessionView();
-    showScreen('dashboard');
-}
 
-async function showCampSessionView() {
+    // Warm the camp's patients and queue caches so the first registration works
+    // offline, and keep the active camp metadata in sync while it is open.
+    function prepareCampForOffline() {
+        if (!activeCamp || !firebaseReady || !currentUser) return;
+        watchActiveCamp();
+        loadPatientsFromCloud();
+        loadQueue(() => {});
+    }
+
+    async function startCampSession() {
+        if (campStartInFlight) return;
+        const name = document.getElementById('campName').value.trim();
+        const location = document.getElementById('campLocation').value.trim();
+        if (!name) return alert("Please enter a camp name.");
+
+        const previousCamp = activeCamp;
+        const button = document.querySelector('[data-action="start-camp-session"]');
+        const label = button ? button.textContent : '';
+        campStartInFlight = true;
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Starting...';
+        }
+        try {
+            await startCamp({ name, location });
+            document.getElementById('campName').value = "";
+            document.getElementById('campLocation').value = "";
+            try {
+                prepareCampForOffline(); // prefetch camp, patients, and queue for offline use
+            } catch (err) {
+                // A cache warm-up failure must never trap the user on this screen.
+                console.warn('Camp offline preparation failed:', err);
+            }
+            renderCampBanner();
+            showCampSessionView();
+            showScreen('dashboard');
+        } catch (err) {
+            console.warn('Failed to start camp:', err);
+            activeCamp = previousCamp;
+            if (previousCamp) {
+                localStorage.setItem('active_camp', JSON.stringify(previousCamp));
+            } else {
+                localStorage.removeItem('active_camp');
+            }
+            renderCampBanner();
+            showCampSessionView();
+            alert("Couldn't save the camp. Check your connection and try again.");
+        } finally {
+            campStartInFlight = false;
+            if (button) {
+                button.disabled = false;
+                button.textContent = label;
+            }
+        }
+    }
+
+    async function endCampSession() {
+        if (!activeCamp) return;
+        if (!confirm("End your private camp session? Its records remain saved and visible only to your account.")) return;
+
+        const button = document.querySelector('[data-action="end-camp-session"]');
+        const label = button ? button.textContent : '';
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Ending...';
+        }
+        try {
+            await endCamp();
+            activeCamp = null;
+            localStorage.removeItem('active_camp');
+            stopWatcher('camp');
+            loadPatientsFromCloud(); // reverts to the user's personal patient list
+            renderCampBanner();
+            showCampSessionView();
+            showScreen('dashboard');
+        } catch (err) {
+            console.warn('Failed to end camp:', err);
+            alert("Couldn't end the camp. Check your connection and try again.");
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = label;
+            }
+        }
+    }
+
+    async function openCampHistoryScreen() {
+        showScreen('camp-history');
+        campHistoryCamps = [];
+        campHistoryCursor = null;
+        await renderCampHistory(true);
+    }
+
+    function renderCampHistoryCards() {
+        const list = document.getElementById('campHistoryList');
+        if (!list) return;
+        if (!campHistoryCamps.length) {
+            list.innerHTML = '<div class="hub-card" style="text-align:left;"><p style="margin:0;color:var(--text-secondary);">No past camps yet. Start a camp session to keep a record of the patients you see.</p></div>';
+            return;
+        }
+        list.innerHTML = campHistoryCamps.map((camp) => {
+            const ended = camp.status === 'ended';
+            const date = camp.date || (camp.createdAt ? new Date(camp.createdAt).toLocaleDateString() : '');
+            const count = Number(camp.patientCount || 0);
+            return '<div class="hub-card" style="text-align:left;">' +
+                '<div class="camp-eyebrow" style="color:var(--accent-primary);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px;">' + (ended ? 'Ended' : 'Active') + '</div>' +
+                '<div style="font-family:var(--font-display);font-size:19px;font-weight:700;color:var(--text-primary);">' + escapeHtml(camp.name || 'Untitled camp') + '</div>' +
+                '<p style="margin:5px 0 0;color:var(--text-secondary);font-size:13px;">' + escapeHtml(camp.location || 'Not specified') + '</p>' +
+                '<p style="margin:6px 0 14px;color:var(--text-tertiary);font-size:12px;">' + escapeHtml(date) + ' • ' + count + ' patients</p>' +
+                '<button class="btn-secondary" data-action="' + (ended ? 'reopen-camp' : 'open-past-camp') + '" data-camp-id="' + escapeHtml(camp.id) + '">' + (ended ? 'Reopen camp' : 'Open camp') + '</button>' +
+                '</div>';
+        }).join('');
+    }
+
+    async function renderCampHistory(reset = true) {
+        if (campHistoryLoading) return;
+        const list = document.getElementById('campHistoryList');
+        const more = document.getElementById('campHistoryMore');
+        if (!list) return;
+        if (reset) {
+            campHistoryCamps = [];
+            campHistoryCursor = null;
+            list.innerHTML = '<p class="form-hint">Loading past camps...</p>';
+            if (more) more.style.display = 'none';
+        }
+        campHistoryLoading = true;
+        if (more) more.disabled = true;
+        try {
+            const page = await loadCampHistory({ after: reset ? null : campHistoryCursor });
+            const known = new Set(campHistoryCamps.map((camp) => camp.id));
+            for (const camp of page) {
+                if (!known.has(camp.id)) {
+                    campHistoryCamps.push(camp);
+                    known.add(camp.id);
+                }
+            }
+            if (page.length) campHistoryCursor = page[page.length - 1];
+            renderCampHistoryCards();
+            if (more) more.style.display = page.length === 20 ? 'inline-flex' : 'none';
+        } catch (err) {
+            console.warn('Failed to load camp history:', err);
+            if (reset) {
+                list.innerHTML = '<p class="form-hint">Could not load past camps. Check your connection and try again.</p>';
+            }
+        } finally {
+            campHistoryLoading = false;
+            if (more) more.disabled = false;
+        }
+    }
+
+    async function openPastCamp(campId) {
+        if (!campId) return;
+        try {
+            const camp = await openCamp(campId);
+            if (!camp) {
+                alert('This camp is no longer available.');
+                return;
+            }
+            prepareCampForOffline();
+            renderCampBanner();
+            showCampSessionView();
+            showScreen('dashboard');
+        } catch (err) {
+            console.warn('Failed to open camp:', err);
+            alert('Could not open this camp. Check your connection and try again.');
+        }
+    }
+
+    async function reopenCamp(campId) {
+        if (!campId) return;
+        const fns = window.firebaseFns;
+        const db = window.firebaseDb;
+        if (!fns || !db) {
+            alert('Could not reopen this camp. Check your connection and try again.');
+            return;
+        }
+        try {
+            await fns.setDoc(fns.doc(db, 'camps', campId), {
+                status: 'active',
+                endedAt: null,
+                updatedAt: Date.now()
+            }, { merge: true });
+            const camp = await openCamp(campId, { readOnly: false });
+            if (!camp) {
+                alert('This camp is no longer available.');
+                return;
+            }
+            prepareCampForOffline();
+            renderCampBanner();
+            showCampSessionView();
+            showScreen('dashboard');
+        } catch (err) {
+            console.warn('Failed to reopen camp:', err);
+            alert('Could not reopen this camp. Check your connection and try again.');
+        }
+    }
+
+    async function showCampSessionView() {
         const activeView = document.getElementById('campActiveView');
         const formView = document.getElementById('campFormView');
         if (activeCamp) {

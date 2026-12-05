@@ -69,6 +69,9 @@ current state visible.
 - Keep a camp active while registering and managing its patients; ending the
   session marks the camp complete, clears the active selection, and keeps it in
   a read-only history.
+- Browse past camps, reopen an ended camp to continue adding patients, or open
+  an active camp from another session. History pages are sorted locally so it
+  works without a separately deployed composite index.
 - Use a consultation queue for camp patients, with unique token ordering and
   `waiting`, `in-consultation`, `completed`, and `no-show` states. The
   doctor-claim UI can call the next patient, mark a consultation done, or record
@@ -173,7 +176,7 @@ replace professional medical advice or emergency care.
 
 ## Current validation status
 
-- JavaScript unit suite: **64/64 passing** (`npm run test:js`).
+- JavaScript unit suite: **67/67 passing** (`npm run test:js`).
 - Firestore Security Rules suite: **11/11 passing** against the local emulator
   with demo project ID `demo-medtech` (`npm run test:rules`).
 - Android: `lint testDebugUnitTest :app:assembleRelease` **BUILD SUCCESSFUL** on

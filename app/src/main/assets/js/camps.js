@@ -77,19 +77,20 @@ export async function loadCampHistory({ limit: pageSize = 20, after = null } = {
     const app = medtech();
     const fb = firebase();
     if (!app || !app.currentUser || !fb) return [];
-    const { collection, getDocs, limit, orderBy, query, where } = fb.fns;
-    const constraints = [
-        where('createdBy', '==', app.currentUser.uid),
-        orderBy('createdAt', 'desc'),
-        limit(pageSize)
-    ];
-    if (after && after.createdAt) {
-        constraints.push(where('createdAt', '<', after.createdAt));
-    }
-    const snapshot = await getDocs(query(collection(fb.db, 'camps'), ...constraints));
+    const { collection, getDocs, query, where } = fb.fns;
+    // Query only the owner's camps. Sorting and paging happen locally so the
+    // screen does not depend on a composite index that may not be deployed yet.
+    const snapshot = await getDocs(query(
+        collection(fb.db, 'camps'),
+        where('createdBy', '==', app.currentUser.uid)
+    ));
     const camps = [];
     snapshot.forEach((docSnap) => camps.push({ id: docSnap.id, ...docSnap.data() }));
-    return sortCampHistory(camps);
+    const sorted = sortCampHistory(camps);
+    const start = after && after.id
+        ? Math.max(0, sorted.findIndex((camp) => camp.id === after.id) + 1)
+        : 0;
+    return sorted.slice(start, start + pageSize);
 }
 
 export async function openCamp(campId, { readOnly = false } = {}) {
