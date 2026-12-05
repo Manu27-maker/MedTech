@@ -180,7 +180,7 @@ replace professional medical advice or emergency care.
 
 ## Current validation status
 
-- JavaScript unit suite: **77/77 passing** (`npm run test:js`), including the
+- JavaScript unit suite: **78/78 passing** (`npm run test:js`), including the
   local web Admin Console helpers and cascade-deletion order.
 - Firestore Security Rules suite: **11/11 passing** against the local emulator
   with demo project ID `demo-medtech` (`npm run test:rules`).
