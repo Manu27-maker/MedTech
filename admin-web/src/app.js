@@ -58,14 +58,31 @@ function setAuthMessage(message, tone = 'error') {
     node.classList.toggle('is-info', tone === 'info');
 }
 
+function showView(id, show) {
+    const node = $(id);
+    if (!node) return;
+    const shouldShow = Boolean(show);
+    node.classList.remove('is-leaving');
+    node.classList.toggle('is-entering', shouldShow);
+    node.hidden = !shouldShow;
+}
+
 function showAuth() {
-    $('appView').hidden = true;
-    $('authView').hidden = false;
+    showView('appView', false);
+    showView('authView', true);
 }
 
 function showApp() {
-    $('authView').hidden = true;
-    $('appView').hidden = false;
+    showView('authView', false);
+    showView('appView', true);
+}
+
+function pulseButton(button) {
+    if (!button || !button.classList) return;
+    button.classList.remove('is-done');
+    void button.offsetWidth;
+    button.classList.add('is-done');
+    setTimeout(() => button.classList.remove('is-done'), 320);
 }
 
 function setBusy(button, busy, label) {
@@ -73,10 +90,16 @@ function setBusy(button, busy, label) {
     if (busy) {
         button.dataset.idleHtml = button.innerHTML;
         button.textContent = label;
+        button.classList.remove('is-done');
+        button.classList.add('is-busy');
+        button.setAttribute('aria-busy', 'true');
         button.disabled = true;
     } else {
         if (button.dataset.idleHtml) button.innerHTML = button.dataset.idleHtml;
+        button.classList.remove('is-busy');
+        button.removeAttribute('aria-busy');
         button.disabled = false;
+        pulseButton(button);
     }
 }
 
@@ -128,14 +151,23 @@ function initialTheme() {
 }
 
 let toastTimer = null;
+let toastCloseTimer = null;
 function showToast(message, isError = false) {
     const node = $('toast');
     if (!node) return;
     clearTimeout(toastTimer);
+    clearTimeout(toastCloseTimer);
+    node.classList.remove('is-closing');
     node.textContent = String(message);
     node.classList.toggle('is-error', Boolean(isError));
     node.hidden = false;
-    toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+    toastTimer = setTimeout(() => {
+        node.classList.add('is-closing');
+        toastCloseTimer = setTimeout(() => {
+            node.hidden = true;
+            node.classList.remove('is-closing');
+        }, 180);
+    }, 4200);
 }
 
 function renderCampMetrics() {
@@ -170,7 +202,7 @@ function renderCampList() {
             + '<span class="camp-cell camp-owner"><strong>' + escapeHtml(camp.createdByEmail || camp.createdBy || 'Unknown owner') + '</strong><small>Created by</small></span>'
             + '<span class="camp-status-cell">' + statusBadge(status) + '</span>'
             + '<span class="camp-number"><strong>' + patients + '</strong><span>patients</span></span>'
-            + '<span class="camp-chevron"><svg class="icon"><use href="#i-chevron"></use></svg></span>'
+            + '<span class="camp-chevron"><svg class="icon"><use href="#i-chevron-down"></use></svg></span>'
             + '</button>';
     }).join('');
 }
@@ -179,7 +211,11 @@ async function refreshCamps() {
     if (state.loadingCamps) return;
     state.loadingCamps = true;
     const button = $('refreshCamps');
-    if (button) button.disabled = true;
+    if (button) {
+        button.disabled = true;
+        button.classList.add('is-busy');
+        button.setAttribute('aria-busy', 'true');
+    }
     setStatus('campStatus', 'Refreshing camps…');
     $('campList').innerHTML = skeleton(5);
     try {
@@ -201,7 +237,11 @@ async function refreshCamps() {
         setText('campCount', 'Load failed');
     } finally {
         state.loadingCamps = false;
-        if (button) button.disabled = false;
+        if (button) {
+            button.disabled = false;
+            button.classList.remove('is-busy');
+            button.removeAttribute('aria-busy');
+        }
     }
 }
 
@@ -284,10 +324,10 @@ async function openCamp(campId) {
     state.selected = camp;
     state.records = { patients: [], queue: [] };
     state.revealed.clear();
-    $('campsView').hidden = true;
-    $('personalView').hidden = true;
-    $('auditView').hidden = true;
-    $('campDetailView').hidden = false;
+    showView('campsView', false);
+    showView('personalView', false);
+    showView('auditView', false);
+    showView('campDetailView', true);
     document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.view === 'camps'));
     setText('pageEyebrow', 'Camp operations');
     setText('pageTitle', 'Camp review');
@@ -320,10 +360,10 @@ function switchView(view) {
     const copy = pages[view] || pages.camps;
     setText('pageEyebrow', copy[0]);
     setText('pageTitle', copy[1]);
-    $('campsView').hidden = view !== 'camps';
-    $('campDetailView').hidden = true;
-    $('personalView').hidden = view !== 'personal';
-    $('auditView').hidden = view !== 'audit';
+    showView('campsView', view === 'camps');
+    showView('campDetailView', false);
+    showView('personalView', view === 'personal');
+    showView('auditView', view === 'audit');
     document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('is-active', item.dataset.view === view));
     if (view === 'camps') {
         renderCampMetrics();
@@ -372,7 +412,7 @@ async function loadPersonal() {
         state.personal = await listPersonalPatients();
         state.personalLoaded = true;
         renderPersonalList();
-        setStatus('personalStatus', state.personal.length + ' records loaded (first 200).', 'success');
+        setStatus('personalStatus', state.personal.length + ' records loaded.', 'success');
         try {
             await logAudit('personal_patients.list', {
                 targetPath: 'collectionGroup/patients',

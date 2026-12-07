@@ -34,15 +34,40 @@ export async function loadCampRecords(campId) {
     };
 }
 
+// Reads under users/{uid}/patients are only granted to the record owner or an
+// admin, so an unscoped collection-group query is denied. Discover the owners
+// first, then query each owner's patients subcollection.
+function forEachOwner(snapshot, visit) {
+    snapshot.forEach((item) => {
+        visit(item.id, item.data() || {});
+    });
+}
+
 export async function listPersonalPatients() {
-    const { collectionGroup, getDocs, limit, query } = firebaseFns;
-    const snapshot = await getDocs(query(collectionGroup(db, 'patients'), limit(PERSONAL_LIMIT)));
-    return snapshot.docs
-        .map((item) => {
-            const owner = parsePatientPath(item.ref.path);
-            return owner ? { id: item.id, uid: owner.uid, ...item.data() } : null;
-        })
+    const { collection, getDocs } = firebaseFns;
+    const owners = await getDocs(collection(db, 'users'));
+    const ids = [];
+    forEachOwner(owners, (uid) => {
+        if (uid) ids.push(uid);
+    });
+    const results = await Promise.all(ids.map(async (uid) => {
+        try {
+            const snapshot = await getDocs(collection(db, 'users', uid, 'patients'));
+            const records = [];
+            forEachOwner(snapshot, (id, data) => {
+                const owner = parsePatientPath('users/' + uid + '/patients/' + id);
+                records.push(owner ? { id, uid, ...data } : null);
+            });
+            return records;
+        } catch (error) {
+            if (String(error && error.code).includes('permission-denied')) return [];
+            throw error;
+        }
+    }));
+    return results
+        .flat()
         .filter(Boolean)
+        .slice(0, PERSONAL_LIMIT)
         .sort((left, right) => Number(right.updatedAt || right.createdAt || 0) - Number(left.updatedAt || left.createdAt || 0));
 }
 

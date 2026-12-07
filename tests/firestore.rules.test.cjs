@@ -188,6 +188,8 @@ test('admin can read camps and personal records but not write arbitrary fields',
     await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob', 'patients', 'patient-b')));
     await assertSucceeds(getDoc(doc(adminDb, 'camps', 'camp-bob', 'queue', 'patient-b')));
     await assertSucceeds(getDocs(collectionGroup(adminDb, 'patients')));
+    await assertSucceeds(getDocs(collection(adminDb, 'users')));
+    await assertSucceeds(getDocs(collection(adminDb, 'users', 'bob', 'patients')));
     await assertFails(setDoc(doc(adminDb, 'users', 'bob', 'patients', 'admin-fix'), {
         patientId: 'admin-fix', name: 'Admin correction'
     }));

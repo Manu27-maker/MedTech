@@ -43,8 +43,14 @@ function ownsCamp(campId) {
     && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000));
 }
 
+// Admin collection discovery (owner UIDs for the personal records view).
+    match /users/{uid} {
+      allow list: if isAdmin();
+    }
+
 match /users/{uid}/patients/{patientId} {
       allow read: if ownsUser(uid) || isAdmin();
+      allow list: if isAdmin();
       allow create, update: if ownsUser(uid)
         && request.resource.data.patientId == patientId
     && validPatient(request.resource.data);
