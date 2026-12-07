@@ -46,7 +46,10 @@ function friendlyError(error) {
     if (code.includes('too-many-requests')) return 'Too many attempts. Wait a moment and try again.';
     if (code.includes('popup-closed-by-user')) return 'Google sign-in was closed before it finished.';
     if (code.includes('popup-blocked')) return 'The browser blocked the Google sign-in window. Allow popups and try again.';
-    if (code.includes('unauthorized-domain')) return 'This local address is not authorized for Google sign-in. Use email and password, or add localhost in Firebase Authentication.';
+    if (code.includes('unauthorized-domain')) {
+        const origin = globalThis.location ? globalThis.location.origin : 'this address';
+        return `${origin} is not an authorized domain for Google sign-in. Add it under Authentication > Settings > Authorized domains, or sign in with email and password.`;
+    }
     if (code.includes('operation-not-allowed')) return 'This sign-in method is not enabled in Firebase Authentication.';
     if (code.includes('internal-error')) return 'Google sign-in could not start. Reload the page, allow popups, or use email and password.';
     return (error && error.message) || 'Something went wrong. Try again.';

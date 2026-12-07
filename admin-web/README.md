@@ -23,8 +23,10 @@ starting the server, use `npm run admin:build`; to serve an existing build, use
 
 Use a Firebase Authentication account that has the trusted custom claim
 `admin: true`. Email/password works immediately. Continue with Google uses the
-browser popup and requires `localhost` to be an authorized domain in Firebase
-Authentication → Settings → Authorized domains (it usually is by default).
+browser popup, so the address you open in the browser must be listed under
+Firebase Authentication → Settings → Authorized domains. `localhost` is there
+by default and this project also allows `127.0.0.1`; any other host or port
+combination (for example a LAN IP) has to be added first.
 
 The console checks the claim on every sign-in with a forced token refresh. A
 normal account is signed out and told that it does not have admin access.
