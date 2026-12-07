@@ -167,14 +167,19 @@ html[data-theme='dark'] #themeButton .icon { transform: rotate(180deg); }
 .global-alert { margin: 0 0 18px; padding: 12px 14px; color: var(--danger-strong); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 26%, transparent); border-radius: 12px; font-size: 12px; }
 .view { animation: rise .22s ease; }
 /* Theme switch: the incoming palette spreads from the corner where the theme
-   button sits. With View Transitions the browser clips its snapshot of the old
-   page with a growing circle; the .theme-wipe overlay covers older engines. */
+   button sits. The browser keeps its snapshot of the old page on top and masks
+   it away with a radial gradient driven by --wipe-r, so the circle is
+   interpolated on the browser clock; .theme-wipe covers older engines. */
 html.theme-transition::view-transition-old(root),
 html.theme-transition::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
 }
-html.theme-transition::view-transition-new(root) { z-index: 2; }
+html.theme-transition::view-transition-old(root) {
+    z-index: 2;
+    -webkit-mask-image: radial-gradient(circle at var(--wipe-x) var(--wipe-y), transparent 0, transparent calc(var(--wipe-r) - 2px), black var(--wipe-r));
+    mask-image: radial-gradient(circle at var(--wipe-x) var(--wipe-y), transparent 0, transparent calc(var(--wipe-r) - 2px), black var(--wipe-r));
+}
 .theme-wipe {
     position: fixed;
     inset: 0;

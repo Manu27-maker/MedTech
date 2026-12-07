@@ -1,13 +1,15 @@
 // Theme switch transition: the incoming palette spreads out from the corner
 // nearest the theme button and sweeps over the old one instead of snapping.
 //
-// The shape is always a circle growing from the tapped control. The engine
-// differs by device: the Android WebView cannot swipe a GPU snapshot of the
-// page at a steady frame rate, so it swaps the palette at once and opens the
-// circle through a masked wall painted with the theme being left. Browsers
-// that animate a View Transition clip smoothly keep that snapshot instead.
+// The shape is always a circle growing from the tapped control. One masked
+// animation drives it everywhere: the browser snapshots the old page, the
+// mask on that snapshot is opened by a registered custom property, and the new
+// palette shows through the hole. Only engines without View Transitions fall
+// back to a painted overlay.
 
-const WIPE_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
+// Gentle in-and-out: a longer sweep would otherwise jump at the start and crawl
+// at the end, where the circle is already past the last few pixels of content.
+const WIPE_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
 let overlay = null;
 let root = null;
 let depth = 0;
@@ -17,13 +19,13 @@ export const THEME_TRANSITION_CLASS = 'theme-transition';
 
 /**
  * Engine used for the spread:
- * - 'scripted' on the Android WebView (no GPU snapshot to animate);
- * - 'view'        where the View Transitions API exists;
- * - 'overlay'     elsewhere.
+ * - 'view'     where the View Transitions API exists (masked old snapshot);
+ * - 'scripted' the Android WebView without it (masked painted wall);
+ * - 'overlay'  everything else (scripted clip-path on a painted wall).
  */
 export function transitionEngine() {
-  if (isAndroidWebView()) return 'scripted';
   if (typeof globalThis.document.startViewTransition === 'function') return 'view';
+  if (isAndroidWebView()) return 'scripted';
   return 'overlay';
 }
 
@@ -133,6 +135,20 @@ function viewportSize() {
   };
 }
 
+// A custom property only interpolates once it is registered, and the registry
+// cannot be filled from a stylesheet alone in every engine, so claim it once.
+function ensureWipeRadius() {
+  if (ensureWipeRadius.done) return;
+  ensureWipeRadius.done = true;
+  const css = globalThis.CSS;
+  if (!css || typeof css.registerProperty !== 'function') return;
+  try {
+    css.registerProperty({ name: '--wipe-r', syntax: '<length>', inherits: false, initialValue: '0px' });
+  } catch {
+    // Already registered by the stylesheet or an earlier call: nothing to do.
+  }
+}
+
 function raf(callback) {
   if (typeof globalThis.requestAnimationFrame === 'function') {
     globalThis.requestAnimationFrame(callback);
@@ -211,7 +227,6 @@ function runScripted(options) {
   // The wall colour moves onto the masked child; the parent stays transparent so
   // the hole shows the live page beneath it.
   node.style.background = 'transparent';
-  swap();
   const mask = doc.createElement('div');
   mask.className = 'theme-wipe-mask';
   mask.style.position = 'absolute';
@@ -237,19 +252,15 @@ function runScripted(options) {
   const finish = () => {
     if (overlay === node) clearOverlay();
   };
-  // A custom property only interpolates once it is registered, so make sure
-  // --wipe-r is known before the transition starts.
-  if (typeof CSS === 'object' && typeof CSS.registerProperty === 'function') {
-    try {
-      CSS.registerProperty({ name: '--wipe-r', syntax: '<length>', inherits: false, initialValue: '0px' });
-    } catch {
-      // Already registered by an earlier call: keep going.
-    }
-  }
+  ensureWipeRadius();
   // Close the hole for one layout pass, then let CSS open it on its own clock.
   mask.getBoundingClientRect();
   mask.style.transition = `--wipe-r ${duration}ms ${WIPE_EASING}`;
   mask.style.setProperty('--wipe-r', `${Math.round(radius)}px`);
+  // Start the sweep first and swap the palette on the next frame: the theme
+  // repaint then happens while the circle is already moving, instead of leaving
+  // the wall frozen for the first couple of hundred milliseconds.
+  raf(swap);
   setTimeout(finish, duration + 120);
 }
 
@@ -276,9 +287,10 @@ export function revealThemeFrom(options) {
     : null;
   const origin = cornerOrigin(rect, view);
   const radius = spreadRadius(origin, view);
-  // Slightly longer when the page repaints every frame: the scripted path also
-  // spends a few frames before the first mask update.
-  const duration = Number((options && options.duration) || (transitionEngine() === 'scripted' ? 480 : 400));
+  // The mobile sweep runs longer than the desktop snapshot: it is painted rather
+  // than composited, so a slow circle stays readable where a fast one would
+  // flicker.
+  const duration = Number((options && options.duration) || (isAndroidWebView() ? 1200 : 400));
 
   if (prefersReducedMotion() || depth > 0) {
     swap();
@@ -294,34 +306,42 @@ export function revealThemeFrom(options) {
 
   if (engine === 'view') {
     depth += 1;
+    // The origin rides on the root element: the mask lives on the snapshot's
+    // pseudo-element, and plain custom properties inherit into it. The radius
+    // stays unset here so the hole starts closed.
+    if (container.style) {
+      container.style.setProperty('--wipe-x', `${Math.round(origin.x)}px`);
+      container.style.setProperty('--wipe-y', `${Math.round(origin.y)}px`);
+    }
+    ensureWipeRadius();
     // The transition rules are scoped to this class, so ordinary navigations
     // never pick up the cross-fade that comes with a named root view.
     container.classList && container.classList.add(THEME_TRANSITION_CLASS);
-    const clipPath = wipeClipPath(origin, radius);
     const transition = globalThis.document.startViewTransition(() => {
-      depth -= 1;
       swap();
     });
-    // The old snapshot is the incoming pseudo-element, so growing the clip
-    // reveals the new theme underneath it.
+    // Masking the old snapshot is cheap enough to stay on the compositor, so
+    // one animation drives the whole sweep: the circle opens, the new palette
+    // shows through, and the rest of the screen keeps the page as it was.
     transition.ready
       .then(() => {
-        if (typeof globalThis.document.documentElement.animate === 'function') {
-          globalThis.document.documentElement.animate(
-            { clipPath: [wipeClipPath(origin, 0), clipPath] },
-            { duration, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', pseudoElement: '::view-transition-new(root)' },
-          );
-        }
+        const scope = globalThis.document.documentElement;
+        if (!scope || typeof scope.animate !== 'function') return;
+        scope.animate(
+          { '--wipe-r': ['0px', `${Math.round(radius)}px`] },
+          { duration, easing: WIPE_EASING, pseudoElement: '::view-transition-old(root)' },
+        );
       })
       .catch(() => {});
     const cleanup = () => {
       depth = Math.max(0, depth - 1);
       if (container.classList) container.classList.remove(THEME_TRANSITION_CLASS);
+      if (container.style) {
+        container.style.removeProperty('--wipe-x');
+        container.style.removeProperty('--wipe-y');
+      }
     };
-    transition.finished.then(cleanup).catch(() => {
-      depth = 0;
-      if (container.classList) container.classList.remove(THEME_TRANSITION_CLASS);
-    });
+    transition.finished.then(cleanup).catch(cleanup);
     return;
   }
 

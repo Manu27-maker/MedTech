@@ -143,19 +143,28 @@ h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.15; }
    screen replaces it, so navigation never snaps. */
 
 /* Theme switch: the incoming palette spreads from the corner where the theme
-   button sits. Desktop browsers clip a View Transition snapshot of the old
-   page; the Android WebView (see js/theme-transition.js) cannot animate that
-   snapshot smoothly, so it swaps the palette at once and opens the same circle
-   through .theme-wipe, a masked layer kept on the compositor. */
+   button sits. The browser keeps its snapshot of the old page on top and masks
+   it away with a radial gradient whose radius is the registered --wipe-r
+   property, so the circle is interpolated on the browser clock with no
+   per-frame work in JS, and everything outside the circle keeps the old page
+   exactly as it was. Browsers without View Transitions fall back to the
+   .theme-wipe layer below. */
 html { view-transition-name: root; }
 html.theme-transition::view-transition-old(root),
 html.theme-transition::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
 }
-html.theme-transition::view-transition-new(root) { z-index: 2; }
-/* Opaque old-palette layer; its child is punched through by a mask so the
-   circle can move without re-clipping the live page. */
+/* The old snapshot sits on top, so the hole punched in its mask shows the new
+   palette painted underneath it. --wipe-x/--wipe-y arrive from js/theme-transition.js;
+   they are plain custom properties, so they inherit into the pseudo-element. */
+html.theme-transition::view-transition-old(root) {
+    z-index: 2;
+    -webkit-mask-image: radial-gradient(circle at var(--wipe-x) var(--wipe-y), transparent 0, transparent calc(var(--wipe-r) - 2px), black var(--wipe-r));
+    mask-image: radial-gradient(circle at var(--wipe-x) var(--wipe-y), transparent 0, transparent calc(var(--wipe-r) - 2px), black var(--wipe-r));
+}
+/* Fallback for engines without View Transitions: an opaque old-palette layer
+   whose child is punched through by the same mask. */
 .theme-wipe {
     position: fixed;
     inset: 0;
