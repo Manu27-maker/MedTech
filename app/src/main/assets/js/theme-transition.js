@@ -13,6 +13,7 @@ const WIPE_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
 let overlay = null;
 let root = null;
 let depth = 0;
+let generation = 0;
 
 export const THEME_WIPE_CLASS = 'theme-wipe';
 export const THEME_TRANSITION_CLASS = 'theme-transition';
@@ -327,21 +328,38 @@ export function revealThemeFrom(options) {
       .then(() => {
         const scope = globalThis.document.documentElement;
         if (!scope || typeof scope.animate !== 'function') return;
+        // fill: 'forwards' keeps the hole open when the animation ends; without
+        // it the radius snaps back to zero and the old snapshot covers the page
+        // again for a frame before the transition tears down.
         scope.animate(
           { '--wipe-r': ['0px', `${Math.round(radius)}px`] },
-          { duration, easing: WIPE_EASING, pseudoElement: '::view-transition-old(root)' },
+          { duration, easing: WIPE_EASING, fill: 'forwards', pseudoElement: '::view-transition-old(root)' },
         );
       })
       .catch(() => {});
+    const token = ++generation;
+    let settled = false;
     const cleanup = () => {
+      if (settled) return;
+      settled = true;
       depth = Math.max(0, depth - 1);
-      if (container.classList) container.classList.remove(THEME_TRANSITION_CLASS);
-      if (container.style) {
-        container.style.removeProperty('--wipe-x');
-        container.style.removeProperty('--wipe-y');
-      }
+      // `finished` resolves while the snapshots are still on screen. Dropping the
+      // class there brings back the default cross-fade for one frame, which reads
+      // as the old theme blinking back, so wait until the transition is gone.
+      raf(() => raf(() => {
+        if (token !== generation) return;
+        if (container.classList) container.classList.remove(THEME_TRANSITION_CLASS);
+        if (container.style) {
+          container.style.removeProperty('--wipe-x');
+          container.style.removeProperty('--wipe-y');
+        }
+      }));
     };
     transition.finished.then(cleanup).catch(cleanup);
+    // The sweep is driven by an animation on a pseudo-element, which the
+    // browser may keep alive past `finished`; the timer keeps the guard from
+    // sticking so the next tap animates again.
+    setTimeout(cleanup, duration + 400);
     return;
   }
 
