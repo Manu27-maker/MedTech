@@ -78,6 +78,8 @@
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Tokens are declared on both :root and <html> so they resolve whichever way a
+   WebView treats the root element; the theme transition reads them from here. */
 html { height: 100%; background: var(--bg-app); }
 
 body {
@@ -141,8 +143,10 @@ h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.15; }
    screen replaces it, so navigation never snaps. */
 
 /* Theme switch: the incoming palette spreads from the corner where the theme
-   button sits. Browsers with the View Transitions API clip a snapshot of the
-   old page with a growing circle; older WebViews use .theme-wipe instead. */
+   button sits. Desktop browsers clip a View Transition snapshot of the old
+   page; the Android WebView (see js/theme-transition.js) cannot animate that
+   snapshot smoothly, so it swaps the palette at once and opens the same circle
+   through .theme-wipe, a masked layer kept on the compositor. */
 html { view-transition-name: root; }
 html.theme-transition::view-transition-old(root),
 html.theme-transition::view-transition-new(root) {
@@ -150,12 +154,32 @@ html.theme-transition::view-transition-new(root) {
     mix-blend-mode: normal;
 }
 html.theme-transition::view-transition-new(root) { z-index: 2; }
+/* Opaque old-palette layer; its child is punched through by a mask so the
+   circle can move without re-clipping the live page. */
 .theme-wipe {
     position: fixed;
     inset: 0;
     z-index: 9999;
     pointer-events: none;
     background: var(--bg-app);
+    overflow: hidden;
+}
+/* Mobile sweep: the wall is masked by a radial gradient whose radius is driven
+   by the registered custom property --wipe-r, so the browser interpolates the
+   hole on its own clock instead of a JS loop. */
+.theme-wipe-mask {
+    position: absolute;
+    inset: 0;
+    --wipe-x: 0px;
+    --wipe-y: 0px;
+    --wipe-r: 0px;
+    -webkit-mask-image: radial-gradient(circle at var(--wipe-x) var(--wipe-y), transparent 0, transparent calc(var(--wipe-r) - 2px), black var(--wipe-r));
+    mask-image: radial-gradient(circle at var(--wipe-x) var(--wipe-y), transparent 0, transparent calc(var(--wipe-r) - 2px), black var(--wipe-r));
+}
+@property --wipe-r {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 1px;
 }
 @keyframes screen-in {
     from { opacity: 0; transform: translateY(10px) scale(0.99); }
@@ -1202,6 +1226,7 @@ background: var(--bg-glass-strong);
 /* ---------- Dark theme ----------
    Applied by js/theme.js via data-theme on <html>. "system" keeps following
    the phone setting, so the palette also responds to prefers-color-scheme. */
+html[data-theme="dark"],
 [data-theme="dark"] {
     color-scheme: dark;
     --bg-dark: #04141a;
