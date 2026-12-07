@@ -26,6 +26,7 @@ function loadAdminCamps() {
     status.innerText = 'Loading camps…';
     app.adminCampCursor = null;
     app.adminCamps = [];
+    setConsoleBusy(document.querySelector('[data-action="load-admin-camps"]'), true, 'Loading camps…');
     loadCampsPage().then((page) => {
         app.adminCamps = page.camps;
         app.adminCampCursor = page.nextCursor;
@@ -36,6 +37,8 @@ function loadAdminCamps() {
         status.innerText = error.code === 'permission-denied'
             ? 'Access denied. Confirm the admin claim is assigned and Firestore rules are deployed.'
             : 'Could not load camps. Check connectivity and try again.';
+    }).finally(() => {
+        setConsoleBusy(document.querySelector('[data-action="load-admin-camps"]'), false);
     });
 }
 
@@ -156,6 +159,8 @@ function loadAdminPersonalPatients() {
     status.innerText = 'Loading personal patient records…';
     app.adminPatientCursor = null;
     app.adminPersonalPatients = [];
+    const button = document.querySelector('[data-action="load-admin-personal-patients"]');
+    setConsoleBusy(button, true, 'Loading records…');
     loadPersonalPatientsPage().then((page) => {
         app.adminPersonalPatients = page.records;
         app.adminPatientCursor = page.nextCursor;
@@ -166,6 +171,8 @@ function loadAdminPersonalPatients() {
         status.innerText = error.code === 'permission-denied'
             ? 'Access denied. Confirm the admin claim is assigned and Firestore rules are deployed.'
             : 'Could not load personal records. Check connectivity and try again.';
+    }).finally(() => {
+        setConsoleBusy(document.querySelector('[data-action="load-admin-personal-patients"]'), false);
     });
 }
 
@@ -208,6 +215,25 @@ function renderAdminPersonalPatients() {
         ? '<button class="btn-primary" data-action="load-more-admin-personal-patients">Load more records</button>'
         : '';
     list.innerHTML = list.innerHTML + more;
+}
+
+// Inline spinner while a console request runs; the label is restored afterwards.
+function setConsoleBusy(button, busy, label) {
+    if (!button) return;
+    if (busy) {
+        button.dataset.idleLabel = button.textContent;
+        button.textContent = label || 'Working…';
+        button.classList.add('is-busy');
+        button.setAttribute('aria-busy', 'true');
+        button.disabled = true;
+        return;
+    }
+    button.classList.remove('is-busy');
+    button.removeAttribute('aria-busy');
+    button.textContent = button.dataset.idleLabel || button.textContent;
+    button.disabled = false;
+    button.classList.add('is-done');
+    setTimeout(() => button.classList.remove('is-done'), 320);
 }
 
 function deleteAdminCampSubcollection(campId, collectionName) {
@@ -259,6 +285,8 @@ function deleteSelectedAdminCamp() {
     }
     if (!confirm(`Permanently delete "${campName}" (${camp.id}), including every patient and queue record? This cannot be undone.`)) return;
 
+    const button = document.querySelector('[data-action="delete-selected-admin-camp"]');
+    setConsoleBusy(button, true, 'Deleting camp and records…');
     document.getElementById('adminCampDetailStatus').innerText = 'Refreshing credentials, then deleting patient records, queue records, and the camp…';
     deleteCamp(camp.id, typed).then(() => {
         if (app.activeCamp && app.activeCamp.id === camp.id) {
@@ -279,6 +307,8 @@ function deleteSelectedAdminCamp() {
         console.warn('Admin camp deletion failed:', error.code || error);
         document.getElementById('adminCampDetailStatus').innerText =
             error.message || 'Deletion stopped before completion. The camp may still exist; refresh and retry.';
+    }).finally(() => {
+        setConsoleBusy(button, false);
     });
 }
 

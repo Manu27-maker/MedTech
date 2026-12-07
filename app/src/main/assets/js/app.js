@@ -444,10 +444,39 @@ window.onload = () => {
                 screenHistory.push(previous);
             }
         }
+        // Close the outgoing screen with a short dip so navigation never snaps.
+        const outgoing = document.querySelector('.screen.active');
+        if (outgoing && outgoing !== target) {
+            outgoing.classList.remove('active');
+            outgoing.classList.remove('is-leaving');
+            outgoing.classList.add('is-leaving');
+            const leaving = outgoing;
+            setTimeout(() => leaving.classList.remove('is-leaving'), 200);
+        }
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
         target.classList.add('active');
         currentScreenId = id;
         return true;
+    }
+
+    // Shows an inline spinner on a button that started a request, then restores
+    // its label. Buttons that use this keep their original markup in `label`.
+    function setButtonBusy(button, busy, label) {
+        if (!button) return;
+        if (busy) {
+            button.dataset.idleLabel = button.textContent;
+            button.textContent = label;
+            button.classList.add('is-busy');
+            button.setAttribute('aria-busy', 'true');
+            button.disabled = true;
+            return;
+        }
+        button.classList.remove('is-busy');
+        button.removeAttribute('aria-busy');
+        button.textContent = button.dataset.idleLabel || label || '';
+        button.disabled = false;
+        button.classList.add('is-done');
+        setTimeout(() => button.classList.remove('is-done'), 320);
     }
 
     function navigateBack() {
@@ -869,10 +898,7 @@ function renderAnalytics() {
         const button = document.querySelector('[data-action="start-camp-session"]');
         const label = button ? button.textContent : '';
         campStartInFlight = true;
-        if (button) {
-            button.disabled = true;
-            button.textContent = 'Starting...';
-        }
+        setButtonBusy(button, true, 'Starting...');
         try {
             await startCamp({ name, location });
             document.getElementById('campName').value = "";
@@ -899,10 +925,7 @@ function renderAnalytics() {
             alert("Couldn't save the camp. Check your connection and try again.");
         } finally {
             campStartInFlight = false;
-            if (button) {
-                button.disabled = false;
-                button.textContent = label;
-            }
+            setButtonBusy(button, false, label);
         }
     }
 
@@ -912,10 +935,7 @@ function renderAnalytics() {
 
         const button = document.querySelector('[data-action="end-camp-session"]');
         const label = button ? button.textContent : '';
-        if (button) {
-            button.disabled = true;
-            button.textContent = 'Ending...';
-        }
+        setButtonBusy(button, true, 'Ending...');
         try {
             await endCamp();
             activeCamp = null;
@@ -929,10 +949,7 @@ function renderAnalytics() {
             console.warn('Failed to end camp:', err);
             alert("Couldn't end the camp. Check your connection and try again.");
         } finally {
-            if (button) {
-                button.disabled = false;
-                button.textContent = label;
-            }
+            setButtonBusy(button, false, label);
         }
     }
 

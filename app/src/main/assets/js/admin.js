@@ -21,26 +21,28 @@ export async function loadCampsPage(cursor = null) {
     return { camps, nextCursor };
 }
 
-export async function loadPersonalPatientsPage(cursor = null) {
+// Patients under `users/{uid}` are readable by the owner or an admin, but an
+// unscoped collection-group query is not granted by the rules. Admins list the
+// owner documents, then read each owner's `patients` subcollection.
+export async function loadPersonalPatientsPage() {
     const { fns, db } = fb();
-    const constraints = [fns.orderBy('updatedAt', 'desc'), fns.limit(PAGE_SIZE)];
-    if (cursor) constraints.splice(1, 0, fns.startAfter(Number(cursor)));
-    const snapshot = await fns.getDocs(fns.query(fns.collectionGroup(db, 'patients'), ...constraints));
-    const records = snapshot.docs
-        .map((docSnap) => {
-            const path = docSnap.ref.path.split('/');
-            if (path.length !== 4 || path[0] !== 'users' || path[2] !== 'patients') return null;
-            return { uid: path[1], id: docSnap.id, data: docSnap.data() };
-        })
-        .filter(Boolean);
-    const nextCursor = snapshot.size === PAGE_SIZE && records.length
-        ? String(records[records.length - 1].data.updatedAt || '')
-        : null;
+    const owners = await fns.getDocs(fns.collection(db, 'users'));
+    const perOwner = await Promise.all(owners.docs.map(async (ownerDoc) => {
+        const uid = ownerDoc.id;
+        const snapshot = await fns.getDocs(fns.collection(db, 'users', uid, 'patients'));
+        return snapshot.docs.map((docSnap) => ({ uid, id: docSnap.id, data: docSnap.data() }));
+    }));
+    const records = perOwner
+        .flat()
+        .sort((left, right) => Number(right.data.updatedAt || right.data.createdAt || 0)
+            - Number(left.data.updatedAt || left.data.createdAt || 0))
+        .slice(0, PAGE_SIZE);
     await logAdminAction('personal_patients.list', {
         targetPath: 'collectionGroup/patients',
         metadata: { count: records.length }
     });
-    return { records, nextCursor };
+    // Every account is read in one pass, so there is no second page.
+    return { records, nextCursor: null };
 }
 
 async function deleteSubcollection(campId, collectionName) {
