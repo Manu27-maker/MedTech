@@ -166,6 +166,22 @@ html[data-theme='dark'] #themeButton .icon { transform: rotate(180deg); }
 .user-chip small { margin-top: 1px; color: var(--muted); font-size: 9px; }
 .global-alert { margin: 0 0 18px; padding: 12px 14px; color: var(--danger-strong); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 26%, transparent); border-radius: 12px; font-size: 12px; }
 .view { animation: rise .22s ease; }
+/* Theme switch: the incoming palette spreads from the corner where the theme
+   button sits. With View Transitions the browser clips its snapshot of the old
+   page with a growing circle; the .theme-wipe overlay covers older engines. */
+html.theme-transition::view-transition-old(root),
+html.theme-transition::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+html.theme-transition::view-transition-new(root) { z-index: 2; }
+.theme-wipe {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    background: var(--background);
+}
 .view.is-entering { animation: rise .22s ease; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }

@@ -2,6 +2,7 @@
 // The choice is applied on <html data-theme> so CSS tokens switch instantly.
 import { registerActions } from './ui.js';
 import { bridge } from './bridge.js';
+import { revealThemeFrom, setRoot } from './theme-transition.js';
 
 const THEME_KEY = 'medtech_theme';
 const VALID = ['light', 'dark', 'system'];
@@ -58,9 +59,14 @@ function applyTheme(preference, persist) {
     return active;
 }
 
-function cycleTheme() {
+// The new palette spreads from the theme button's corner instead of snapping.
+function cycleTheme(button) {
     const active = resolvedTheme(themePreference);
-    applyTheme(active === 'dark' ? 'light' : 'dark', true);
+    const next = active === 'dark' ? 'light' : 'dark';
+    revealThemeFrom({
+        origin: button && typeof button.getBoundingClientRect === 'function' ? button : null,
+        swap: () => applyTheme(next, true),
+    });
 }
 
 applyTheme(themePreference, false);
@@ -71,9 +77,21 @@ if (media && typeof media.addEventListener === 'function') {
     });
 }
 
+setRoot(document.documentElement);
+
 registerActions({
-    'toggle-theme': () => cycleTheme(),
-    'set-theme': ({ themeMode }) => applyTheme(themeMode, true),
+    'toggle-theme': (dataset, event) => {
+        const trigger = event && event.target && event.target.closest
+            ? event.target.closest('[data-action="toggle-theme"]')
+            : null;
+        cycleTheme(trigger);
+    },
+    'set-theme': ({ themeMode }, event) => {
+        const trigger = event && event.target && event.target.closest
+            ? event.target.closest('[data-action="set-theme"]')
+            : null;
+        revealThemeFrom({ origin: trigger, swap: () => applyTheme(themeMode, true) });
+    },
 });
 
 window.MedTechTheme = {

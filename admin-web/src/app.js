@@ -1,6 +1,7 @@
 import { auth, signInEmail, signInGoogle, signOutAdmin, watchAuth } from './firebase.js';
 import { deleteCamp, listAuditLogs, listCamps, listPersonalPatients, loadCampRecords, logAudit } from './data.js';
 import { escapeHtml, formatDate, maskRecord, matchesCamp, summarizeCamps, validateDeleteName } from './helpers.js';
+import { revealThemeFrom } from './theme-transition.js';
 
 const THEME_KEY = 'medtech-admin-theme';
 const $ = (id) => document.getElementById(id);
@@ -131,7 +132,7 @@ function patientMeta(record) {
     ].filter(Boolean).join(' • ');
 }
 
-function applyTheme(theme) {
+function writeTheme(theme) {
     const resolved = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = resolved;
     try { localStorage.setItem(THEME_KEY, resolved); } catch (error) { /* local storage can be unavailable */ }
@@ -140,6 +141,16 @@ function applyTheme(theme) {
     const use = button.querySelector('use');
     if (use) use.setAttribute('href', resolved === 'dark' ? '#i-sun' : '#i-moon');
     button.setAttribute('aria-label', resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+}
+
+// Applies a theme. `origin` (the control that asked for it) is where the new
+// palette spreads from; without it the switch happens immediately.
+function applyTheme(theme, origin = null) {
+    if (origin) {
+        revealThemeFrom({ origin, swap: () => writeTheme(theme) });
+        return;
+    }
+    writeTheme(theme);
 }
 
 function initialTheme() {
@@ -556,7 +567,10 @@ function bindEvents() {
         setAuthMessage('Signed out.', 'info');
     });
     $('themeButton').addEventListener('click', () => {
-        applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+        applyTheme(
+            document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
+            $('themeButton')
+        );
     });
     $('refreshCamps').addEventListener('click', refreshCamps);
     $('campSearch').addEventListener('input', (event) => {
